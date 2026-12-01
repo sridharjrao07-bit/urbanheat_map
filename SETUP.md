@@ -15,7 +15,7 @@ The first authenticated user must already exist in Supabase. The JavaFX login is
 
 ## Supabase setup
 
-Use the project's **Session Pooler** connection string on port **5432**, which is the IPv4-compatible endpoint. Do not use the Transaction Pooler. Keep credentials out of Git. Set `SUPABASE_DB_URL`, `SUPABASE_DB_USER`, and `SUPABASE_DB_PASSWORD` in the launch environment, or copy `config.properties.example` to an untracked `src/main/resources/config.properties` and fill it in. The URL must use `sslmode=require`.
+Use the project's **Session Pooler** connection string on port **5432**, which is the IPv4-compatible endpoint. Do not use the Transaction Pooler. Keep credentials out of Git. Set `SUPABASE_DB_URL`, `SUPABASE_DB_USER`, and `SUPABASE_DB_PASSWORD` in the launch environment, use an ignored project-root `.env` file, or copy `config.properties.example` to an untracked `src/main/resources/config.properties` and fill it in. The URL must use `sslmode=require`. Configuration precedence is process environment, `.env`, then `config.properties`.
 
 Run `schema.sql`, then `seed.sql`, in the Supabase SQL Editor. PostGIS is installed in the `extensions` schema when available; the schema script adds that schema to its search path so an existing PostGIS installation in `public` also works. The ten sites and 30 example observations on 2025-08-15 are illustrative, not field observations. Re-running seed.sql does not duplicate locations or sample readings.
 
@@ -61,4 +61,4 @@ PDF export uses the same in-memory analysis snapshot shown by the dashboard and 
 
 ## Automated checks
 
-Run `mvn test`. Unit tests cover threshold boundaries, score tiers and rounding, equal-weight reference aggregation, missing and fallback baselines, invalid land-use budgets, CSV duplicate handling, partial weather outcomes, and non-persistent scenario calculations. PostgreSQL/PostGIS integration, Open-Meteo availability, OSM tiles, and JavaFX rendering require their respective network services/database/graphical environment and are not implied by unit tests.
+Run `mvn test`. Unit tests cover threshold boundaries, score tiers and rounding, equal-weight reference aggregation, missing and fallback baselines, invalid land-use budgets, CSV duplicate handling, partial weather outcomes, PDF snapshot values, and non-persistent scenario calculations. With a configured local `.env`, run the read-only Supabase/PostGIS smoke test using `mvn -Duhims.supabase.integration=true -Dtest=SupabaseIntegrationTest test`; it checks the seed, admin presence, DAOs, and nearest-reference distance. Open-Meteo availability, OSM tiles, and JavaFX rendering still require their respective network services or graphical environment.
