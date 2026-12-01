@@ -26,9 +26,22 @@ INSERT INTO public.users(username,password_hash,role)
 VALUES ('your-admin-name','PASTE_A_FRESH_BCRYPT_HASH_HERE','admin');
 ```
 
-Use a dedicated database role for the workstation, grant only the required SELECT/INSERT/UPDATE/DELETE rights on the application's tables and sequence usage, and avoid using the Supabase owner role for daily access. Keep SQL Editor/admin credentials separate from the application role.
+Use a dedicated database role for the workstation, grant only the required rights, and avoid using the Supabase owner role for daily access. For example, run a variant of this in the SQL Editor, replacing the password before use and keeping it private:
 
-For campus networks, test outbound TCP port 5432 to the Session Pooler host. If blocked, ask campus IT whether the pooler host and port may be allowed; VPN workarounds are network-policy dependent. Verify that the Supabase project is active before the demo. As of 2026-12-01, Supabase says Free projects with too little database activity over roughly a week may be paused; the activity threshold is not a guarantee. An authorized owner can restore a paused project from the dashboard, after which database connection availability can take time. Check the [current pausing guide](https://supabase.com/docs/guides/platform/free-project-pausing) and [pricing page](https://supabase.com/pricing) close to the demo; policy and limits can change and uptime is not guaranteed.
+```sql
+CREATE ROLE uhims_app LOGIN PASSWORD 'use-a-unique-secret-here';
+GRANT CONNECT ON DATABASE postgres TO uhims_app;
+GRANT USAGE ON SCHEMA public, extensions TO uhims_app;
+GRANT SELECT ON public.users TO uhims_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.locations TO uhims_app;
+GRANT SELECT, INSERT ON public.temperature_readings, public.analysis_reports TO uhims_app;
+GRANT USAGE, SELECT ON SEQUENCE public.locations_location_id_seq,
+  public.temperature_readings_reading_id_seq, public.analysis_reports_report_id_seq TO uhims_app;
+```
+
+Keep SQL Editor/admin credentials separate from the application role.
+
+For campus networks, test outbound TCP port 5432 to the Session Pooler host in PowerShell with `Test-NetConnection -ComputerName <session-pooler-host> -Port 5432`; `TcpTestSucceeded` should be `True`. If blocked, ask campus IT whether the pooler host and port may be allowed; VPN workarounds are network-policy dependent. Verify that the Supabase project is active before the demo. As of 2026-12-01, Supabase says Free projects with too little database activity over roughly a week may be paused; the activity threshold is not a guarantee. An authorized owner can restore a paused project from the dashboard, after which database connection availability can take time. Check the [current pausing guide](https://supabase.com/docs/guides/platform/free-project-pausing) and [pricing page](https://supabase.com/pricing) close to the demo; policy and limits can change and uptime is not guaranteed.
 
 ## Collect and analyze
 
@@ -37,6 +50,8 @@ The app uses Asia/Kolkata calendar dates. Morning is 06:00–11:59, Afternoon 12
 The built-in sample CSV uses `location_code,recorded_at,temperature_c`; timestamps must be ISO-8601 instants with an explicit UTC offset, for example `2025-08-15T08:00:00+05:30`. A fourth `source` column is optional for exports; without it, rows are labeled `CSV`. Duplicate location/timestamp pairs within an import file are skipped after the first occurrence. Invalid rows are returned with their row number and reason. CSV is an alternative weather input, not an offline replacement for Supabase. Exported files keep original provenance and can be imported again.
 
 Open-Meteo requests current `temperature_2m` for each stored coordinate without an API key. It is a modeled near-surface air temperature, not a field sensor reading. Per-site failures should be reported alongside successes. OSM tiles may be unavailable even when application data are available; a point table provides a fallback. Supabase remains required for application data.
+
+For a rehearsal, run the schema and seed scripts, sign in with your provisioned admin, open **Collect readings**, import `src/main/resources/data/sample-readings.csv`, and analyze 2025-08-15 Afternoon. Then try the map, trend, scenario, and PDF/history flows. The sample CSV supplies example readings; it does not make the application database offline-capable.
 
 ## Interpretation limits
 

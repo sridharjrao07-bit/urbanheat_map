@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS public.locations (
  geom geography(Point,4326) NOT NULL, area_type public.location_area_type NOT NULL, is_reference BOOLEAN NOT NULL DEFAULT FALSE,
  vegetation_pct NUMERIC(5,2) NOT NULL CHECK(vegetation_pct BETWEEN 0 AND 100), built_up_pct NUMERIC(5,2) NOT NULL CHECK(built_up_pct BETWEEN 0 AND 100), road_coverage_pct NUMERIC(5,2) NOT NULL CHECK(road_coverage_pct BETWEEN 0 AND 100), traffic_density NUMERIC(5,2) NOT NULL CHECK(traffic_density BETWEEN 0 AND 100),
  CHECK(vegetation_pct+built_up_pct+road_coverage_pct<=100));
-CREATE OR REPLACE FUNCTION public.sync_location_geog() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.geom := ST_SetSRID(ST_MakePoint(NEW.longitude::double precision,NEW.latitude::double precision),4326)::geography; RETURN NEW; END $$;
+CREATE OR REPLACE FUNCTION public.sync_location_geog() RETURNS trigger LANGUAGE plpgsql SET search_path = public, extensions AS $$ BEGIN NEW.geom := ST_SetSRID(ST_MakePoint(NEW.longitude::double precision,NEW.latitude::double precision),4326)::geography; RETURN NEW; END $$;
 DROP TRIGGER IF EXISTS locations_geog_sync ON public.locations;
 CREATE TRIGGER locations_geog_sync BEFORE INSERT OR UPDATE OF latitude,longitude ON public.locations FOR EACH ROW EXECUTE FUNCTION public.sync_location_geog();
 CREATE TABLE IF NOT EXISTS public.temperature_readings (reading_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, location_id BIGINT NOT NULL REFERENCES public.locations(location_id) ON DELETE CASCADE, temperature_c DOUBLE PRECISION NOT NULL CHECK(temperature_c > '-Infinity'::float8 AND temperature_c < 'Infinity'::float8), recorded_at TIMESTAMPTZ NOT NULL, time_slot public.reading_time_slot NOT NULL, source public.reading_source NOT NULL);
