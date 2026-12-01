@@ -1,0 +1,5 @@
+package com.uhims.model;
+public record Location(long id,String code,String name,double latitude,double longitude,String areaType,boolean reference,double vegetation,double builtUp,double roadCoverage,double traffic) {
+ public double remainingLand(){return 100-vegetation-builtUp-roadCoverage;}
+ public void validate(){if(name==null||name.isBlank()||code==null||code.isBlank())throw new IllegalArgumentException("Code and name are required");if(latitude < -90||latitude>90||longitude < -180||longitude>180)throw new IllegalArgumentException("Coordinates out of bounds");if(vegetation<0||builtUp<0||roadCoverage<0||traffic<0||vegetation>100||builtUp>100||roadCoverage>100||traffic>100||vegetation+builtUp+roadCoverage>100)throw new IllegalArgumentException("Land-use percentages must be 0–100 and total at most 100; traffic index is an independent 0–100 value");}
+}
