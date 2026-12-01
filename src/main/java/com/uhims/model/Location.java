@@ -1,5 +1,49 @@
 package com.uhims.model;
-public record Location(long id,String code,String name,double latitude,double longitude,String areaType,boolean reference,double vegetation,double builtUp,double roadCoverage,double traffic) {
- public double remainingLand(){return 100-vegetation-builtUp-roadCoverage;}
- public void validate(){if(name==null||name.isBlank()||code==null||code.isBlank())throw new IllegalArgumentException("Code and name are required");if(!Double.isFinite(latitude)||!Double.isFinite(longitude)||latitude < -90||latitude>90||longitude < -180||longitude>180)throw new IllegalArgumentException("Coordinates must be finite and within geographic bounds");if(areaType==null||!java.util.Set.of("Commercial","Residential","Industrial","IT Corridor","Green/Reference").contains(areaType))throw new IllegalArgumentException("Unknown area type");if(!Double.isFinite(vegetation)||!Double.isFinite(builtUp)||!Double.isFinite(roadCoverage)||!Double.isFinite(traffic)||vegetation<0||builtUp<0||roadCoverage<0||traffic<0||vegetation>100||builtUp>100||roadCoverage>100||traffic>100||vegetation+builtUp+roadCoverage>100)throw new IllegalArgumentException("Land-use percentages must be 0–100 and total at most 100; traffic index is an independent 0–100 value");}
+
+public record Location(
+    long id,
+    String code,
+    String name,
+    double latitude,
+    double longitude,
+    String areaType,
+    boolean reference,
+    double vegetation,
+    double builtUp,
+    double roadCoverage,
+    double traffic) {
+  public double remainingLand() {
+    return 100 - vegetation - builtUp - roadCoverage;
+  }
+
+  public void validate() {
+    if (name == null || name.isBlank() || code == null || code.isBlank())
+      throw new IllegalArgumentException("Code and name are required");
+    if (!Double.isFinite(latitude)
+        || !Double.isFinite(longitude)
+        || latitude < -90
+        || latitude > 90
+        || longitude < -180
+        || longitude > 180)
+      throw new IllegalArgumentException("Coordinates must be finite and within geographic bounds");
+    if (areaType == null
+        || !java.util.Set.of(
+                "Commercial", "Residential", "Industrial", "IT Corridor", "Green/Reference")
+            .contains(areaType)) throw new IllegalArgumentException("Unknown area type");
+    if (!Double.isFinite(vegetation)
+        || !Double.isFinite(builtUp)
+        || !Double.isFinite(roadCoverage)
+        || !Double.isFinite(traffic)
+        || vegetation < 0
+        || builtUp < 0
+        || roadCoverage < 0
+        || traffic < 0
+        || vegetation > 100
+        || builtUp > 100
+        || roadCoverage > 100
+        || traffic > 100
+        || vegetation + builtUp + roadCoverage > 100)
+      throw new IllegalArgumentException(
+          "Land-use percentages must be 0–100 and total at most 100; traffic index is an independent 0–100 value");
+  }
 }

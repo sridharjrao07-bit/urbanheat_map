@@ -1,7 +1,113 @@
 package com.uhims.service;
-import com.opencsv.*;import com.opencsv.exceptions.CsvValidationException;import com.uhims.dao.ReadingWriter;import com.uhims.model.*;import java.io.*;import java.nio.file.*;import java.time.*;import java.util.*;
+
+import com.opencsv.CSVReader;
+import com.opencsv.exceptions.CsvValidationException;
+import com.uhims.dao.ReadingWriter;
+import com.uhims.model.Location;
+import com.uhims.model.TemperatureReading;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 public class CsvImportService {
- public record RowError(int row,String reason){} public record ImportResult(int imported,int duplicates,List<RowError> errors){}
- public static boolean isDuplicate(Set<String> seen,String locationInstantKey){return !seen.add(locationInstantKey);}
- public ImportResult importFile(Path path,List<Location> locations,ReadingWriter dao)throws IOException{Map<String,Location> byCode=new HashMap<>();locations.forEach(l->byCode.put(l.code(),l));Set<String> seen=new HashSet<>();List<RowError> errors=new ArrayList<>();int imported=0,duplicates=0,row=1;try(CSVReader r=new CSVReader(Files.newBufferedReader(path))){String[] hdr=r.readNext();boolean hasSource=hdr!=null&&Arrays.equals(hdr,new String[]{"location_code","recorded_at","temperature_c","source"});boolean basic=hdr!=null&&Arrays.equals(hdr,new String[]{"location_code","recorded_at","temperature_c"});if(!basic&&!hasSource)throw new IOException("Expected header: location_code,recorded_at,temperature_c (source column is optional)");String[] v;while((v=r.readNext())!=null){row++;try{if(v.length!=(hasSource?4:3))throw new IllegalArgumentException("Expected "+(hasSource?4:3)+" columns");Location l=byCode.get(v[0].trim());if(l==null)throw new IllegalArgumentException("Unknown location code");Instant instant=OffsetDateTime.parse(v[1].trim()).toInstant();double temp=Double.parseDouble(v[2].trim());if(!Double.isFinite(temp))throw new IllegalArgumentException("Temperature must be finite");String source=hasSource?v[3].trim():"CSV";if(!Set.of("Manual","Open-Meteo API","CSV").contains(source))throw new IllegalArgumentException("Unknown source");String key=l.id()+"/"+instant;if(isDuplicate(seen,key)||dao.exists(l.id(),instant)){duplicates++;continue;}dao.add(new TemperatureReading(l.id(),temp,instant,source));imported++;}catch(Exception e){errors.add(new RowError(row,e.getMessage()==null?"Invalid row":e.getMessage()));}}}catch(CsvValidationException e){throw new IOException(e);}return new ImportResult(imported,duplicates,List.copyOf(errors));}
+  public record RowError(int row, String reason) {}
+
+  public record ImportResult(int imported, int duplicates, List<RowError> errors) {}
+
+  private record ParsedRow(TemperatureReading reading) {}
+
+  public static boolean isDuplicate(Set<String> seen, String locationInstantKey) {
+    return !seen.add(locationInstantKey);
+  }
+
+  public ImportResult importFile(Path path, List<Location> locations, ReadingWriter dao)
+      throws IOException {
+    Map<String, Location> byCode = new HashMap<>();
+    locations.forEach(location -> byCode.put(location.code(), location));
+    Set<String> seen = new HashSet<>();
+    List<ParsedRow> validRows = new ArrayList<>();
+    List<RowError> errors = new ArrayList<>();
+    int duplicates = 0;
+    int rowNumber = 1;
+
+    try (CSVReader reader = new CSVReader(Files.newBufferedReader(path))) {
+      String[] header = reader.readNext();
+      boolean hasSource =
+          header != null
+              && Arrays.equals(
+                  header, new String[] {"location_code", "recorded_at", "temperature_c", "source"});
+      boolean hasGridCell =
+          header != null
+              && Arrays.equals(
+                  header,
+                  new String[] {
+                    "location_code", "recorded_at", "temperature_c", "source", "model_grid_cell"
+                  });
+      boolean basic =
+          header != null
+              && Arrays.equals(
+                  header, new String[] {"location_code", "recorded_at", "temperature_c"});
+      if (!basic && !hasSource && !hasGridCell) {
+        throw new IOException(
+            "Expected header: location_code,recorded_at,temperature_c (source column is optional)");
+      }
+
+      String[] values;
+      while ((values = reader.readNext()) != null) {
+        rowNumber++;
+        try {
+          ParsedRow parsed = parseRow(values, hasSource || hasGridCell, hasGridCell, byCode);
+          String key = parsed.reading().locationId() + "/" + parsed.reading().recordedAt();
+          if (isDuplicate(seen, key)) duplicates++;
+          else validRows.add(parsed);
+        } catch (RuntimeException e) {
+          errors.add(
+              new RowError(rowNumber, e.getMessage() == null ? "Invalid row" : e.getMessage()));
+        }
+      }
+    } catch (CsvValidationException e) {
+      throw new IOException("CSV row format is invalid.", e);
+    }
+
+    List<TemperatureReading> readings = validRows.stream().map(ParsedRow::reading).toList();
+    try {
+      int inserted = dao.addAll(readings);
+      duplicates += readings.size() - inserted;
+      return new ImportResult(inserted, duplicates, List.copyOf(errors));
+    } catch (SQLException e) {
+      throw new IOException(
+          "Could not save CSV readings. Check the database connection and schema migration.", e);
+    }
+  }
+
+  private ParsedRow parseRow(
+      String[] values, boolean hasSource, boolean hasGridCell, Map<String, Location> byCode) {
+    int expectedColumns = hasGridCell ? 5 : (hasSource ? 4 : 3);
+    if (values.length != expectedColumns)
+      throw new IllegalArgumentException("Expected " + expectedColumns + " columns");
+    Location location = byCode.get(values[0].trim());
+    if (location == null) throw new IllegalArgumentException("Unknown location code");
+    Instant recordedAt = OffsetDateTime.parse(values[1].trim()).toInstant();
+    double temperature = Double.parseDouble(values[2].trim());
+    if (!Double.isFinite(temperature))
+      throw new IllegalArgumentException("Temperature must be finite");
+    String source = hasSource ? values[3].trim() : "CSV";
+    if (!Set.of("Manual", "Open-Meteo API", "CSV").contains(source)) {
+      throw new IllegalArgumentException("Unknown source");
+    }
+    String modelGridCell = hasGridCell ? values[4].trim() : null;
+    if (modelGridCell != null && modelGridCell.isEmpty()) modelGridCell = null;
+    return new ParsedRow(
+        new TemperatureReading(location.id(), temperature, recordedAt, source, modelGridCell));
+  }
 }

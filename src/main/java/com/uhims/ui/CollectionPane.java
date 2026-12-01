@@ -1,9 +1,184 @@
 package com.uhims.ui;
-import com.uhims.dao.*;import com.uhims.model.*;import com.uhims.service.CsvImportService;import com.uhims.service.HeatCalculatorService;import com.opencsv.CSVWriter;import javafx.application.Platform;import javafx.scene.control.*;import javafx.scene.layout.*;import javafx.stage.FileChooser;import java.io.*;import java.nio.file.*;import java.time.*;import java.util.*;
+
+import com.opencsv.CSVWriter;
+import com.uhims.dao.LocationDAO;
+import com.uhims.dao.ReadingDAO;
+import com.uhims.model.Location;
+import com.uhims.model.TemperatureReading;
+import com.uhims.service.CsvImportService;
+import com.uhims.service.HeatCalculatorService;
+import java.nio.file.Files;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import javafx.application.Platform;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
+
 public class CollectionPane extends VBox {
- private final ComboBox<Location> location=new ComboBox<>();private final DatePicker date=new DatePicker(LocalDate.now());private final TextField time=new TextField("14:00"),temp=new TextField();private final Label status=new Label();public CollectionPane(){setSpacing(10);location.setConverter(new javafx.util.StringConverter<>(){public String toString(Location l){return l==null?"":l.code()+" — "+l.name();}public Location fromString(String s){return null;}});Button refresh=new Button("Load locations"),manual=new Button("Save manual reading"),imp=new Button("Import CSV"),exp=new Button("Export readings CSV");refresh.setOnAction(e->load());manual.setOnAction(e->save());imp.setOnAction(e->importCsv());exp.setOnAction(e->export());getChildren().addAll(new Label("Manual readings use the local date and time in Asia/Kolkata."),new HBox(8,location,date,new Label("Local time HH:mm"),time,new Label("°C"),temp,manual),new HBox(8,refresh,imp,exp),status);load();}
- private void load(){new Thread(()->{try{var ls=new LocationDAO().all();Platform.runLater(()->location.getItems().setAll(ls));}catch(Exception e){Platform.runLater(()->status.setText("Supabase unavailable: "+e.getMessage()));}}).start();}
- private void save(){try{Location l=location.getValue();if(l==null)throw new IllegalArgumentException("Select a location");LocalDateTime local=LocalDateTime.of(date.getValue(),LocalTime.parse(time.getText()));double c=Double.parseDouble(temp.getText());new Thread(()->{try{new ReadingDAO().add(new TemperatureReading(l.id(),c,local.atZone(HeatCalculatorService.ZONE).toInstant(),"Manual"));Platform.runLater(()->status.setText("Manual reading saved."));}catch(Exception e){Platform.runLater(()->status.setText("Save failed: "+e.getMessage()));}}).start();}catch(Exception e){status.setText("Invalid input: "+e.getMessage());}}
- private void importCsv(){FileChooser fc=new FileChooser();fc.setTitle("Import reading CSV");var file=fc.showOpenDialog(getScene().getWindow());if(file==null)return;status.setText("Importing rows…");new Thread(()->{try{var ls=new LocationDAO().all();var result=new CsvImportService().importFile(file.toPath(),ls,new ReadingDAO());Platform.runLater(()->status.setText("Imported "+result.imported()+"; duplicates skipped "+result.duplicates()+"; rejected "+result.errors().size()+" "+result.errors()));}catch(Exception e){Platform.runLater(()->status.setText("CSV import failed: "+e.getMessage()));}}).start();}
- private void export(){FileChooser fc=new FileChooser();fc.setInitialFileName("readings.csv");var file=fc.showSaveDialog(getScene().getWindow());if(file==null)return;new Thread(()->{try(CSVWriter w=new CSVWriter(Files.newBufferedWriter(file.toPath()))){w.writeNext(new String[]{"location_code","recorded_at","temperature_c","source"});for(String[] r:new ReadingDAO().exportRows())w.writeNext(r);Platform.runLater(()->status.setText("Reading CSV exported."));}catch(Exception e){Platform.runLater(()->status.setText("CSV export failed: "+e.getMessage()));}}).start();}
+  private final ComboBox<Location> location = new ComboBox<>();
+  private final DatePicker date = new DatePicker(LocalDate.now(HeatCalculatorService.ZONE));
+  private final TextField time = new TextField("14:00");
+  private final TextField temperature = new TextField();
+  private final Label status = new Label();
+
+  public CollectionPane() {
+    this(true);
+  }
+
+  public CollectionPane(boolean writable) {
+    setSpacing(10);
+    location.setConverter(
+        new javafx.util.StringConverter<>() {
+          @Override
+          public String toString(Location value) {
+            return value == null ? "" : value.code() + " — " + value.name();
+          }
+
+          @Override
+          public Location fromString(String value) {
+            return null;
+          }
+        });
+    Button refresh = new Button("Load locations");
+    Button export = new Button("Export readings CSV");
+    refresh.setOnAction(event -> load());
+    export.setOnAction(event -> export());
+    HBox actions = new HBox(8, refresh);
+    if (writable) {
+      Button save = new Button("Save manual reading");
+      Button importCsv = new Button("Import CSV");
+      save.setOnAction(event -> save());
+      importCsv.setOnAction(event -> importCsv());
+      getChildren()
+          .add(
+              new HBox(
+                  8,
+                  location,
+                  date,
+                  new Label("Local time HH:mm"),
+                  time,
+                  new Label("°C"),
+                  temperature,
+                  save));
+      actions.getChildren().add(importCsv);
+    } else {
+      getChildren()
+          .add(new Label("Analyst access is read-only. You can review and export readings."));
+    }
+    actions.getChildren().add(export);
+    getChildren()
+        .addAll(new Label("Manual readings use Asia/Kolkata local time."), actions, status);
+    load();
+  }
+
+  private void load() {
+    new Thread(
+            () -> {
+              try {
+                var locations = new LocationDAO().all();
+                Platform.runLater(() -> location.getItems().setAll(locations));
+              } catch (Exception exception) {
+                Platform.runLater(
+                    () ->
+                        status.setText(
+                            "Locations could not be loaded. Check the database connection."));
+              }
+            },
+            "load-location-list")
+        .start();
+  }
+
+  private void save() {
+    try {
+      Location selected = location.getValue();
+      if (selected == null) throw new IllegalArgumentException("Select a location");
+      LocalDateTime local = LocalDateTime.of(date.getValue(), LocalTime.parse(time.getText()));
+      double value = Double.parseDouble(temperature.getText());
+      TemperatureReading reading =
+          new TemperatureReading(
+              selected.id(), value, local.atZone(HeatCalculatorService.ZONE).toInstant(), "Manual");
+      new Thread(
+              () -> {
+                try {
+                  new ReadingDAO().add(reading);
+                  Platform.runLater(() -> status.setText("Manual reading saved."));
+                } catch (Exception exception) {
+                  Platform.runLater(
+                      () ->
+                          status.setText(
+                              "Reading could not be saved. Check the database and selected date/time."));
+                }
+              },
+              "save-manual-reading")
+          .start();
+    } catch (Exception exception) {
+      status.setText("Enter a valid location, date, local time, and temperature.");
+    }
+  }
+
+  private void importCsv() {
+    FileChooser chooser = new FileChooser();
+    chooser.setTitle("Import reading CSV");
+    var file = chooser.showOpenDialog(getScene().getWindow());
+    if (file == null) return;
+    status.setText("Importing rows…");
+    new Thread(
+            () -> {
+              try {
+                var locations = new LocationDAO().all();
+                var result =
+                    new CsvImportService().importFile(file.toPath(), locations, new ReadingDAO());
+                Platform.runLater(
+                    () ->
+                        status.setText(
+                            "Imported "
+                                + result.imported()
+                                + "; duplicates skipped "
+                                + result.duplicates()
+                                + "; rejected "
+                                + result.errors().size()
+                                + " "
+                                + result.errors()));
+              } catch (Exception exception) {
+                Platform.runLater(
+                    () ->
+                        status.setText(
+                            "CSV import failed. Check the file format and database connection."));
+              }
+            },
+            "import-reading-csv")
+        .start();
+  }
+
+  private void export() {
+    FileChooser chooser = new FileChooser();
+    chooser.setInitialFileName("readings.csv");
+    var file = chooser.showSaveDialog(getScene().getWindow());
+    if (file == null) return;
+    new Thread(
+            () -> {
+              try (CSVWriter writer = new CSVWriter(Files.newBufferedWriter(file.toPath()))) {
+                writer.writeNext(
+                    new String[] {
+                      "location_code", "recorded_at", "temperature_c", "source", "model_grid_cell"
+                    });
+                for (String[] row : new ReadingDAO().exportRows()) writer.writeNext(row);
+                Platform.runLater(() -> status.setText("Reading CSV exported."));
+              } catch (Exception exception) {
+                Platform.runLater(
+                    () ->
+                        status.setText(
+                            "CSV export failed. Check file permissions and database connection."));
+              }
+            },
+            "export-reading-csv")
+        .start();
+  }
 }

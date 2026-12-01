@@ -1,10 +1,96 @@
 package com.uhims.dao;
-import com.uhims.config.DatabaseConnection;import com.uhims.model.Location;import java.sql.*;import java.util.*;
+
+import com.uhims.config.DatabaseConnection;
+import com.uhims.model.Location;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
 public class LocationDAO {
- public List<Location> all() throws SQLException{try(Connection c=DatabaseConnection.open();PreparedStatement p=c.prepareStatement("SELECT location_id,code,name,latitude,longitude,area_type::text,is_reference,vegetation_pct,built_up_pct,road_coverage_pct,traffic_density FROM locations ORDER BY name");ResultSet r=p.executeQuery()){List<Location>x=new ArrayList<>();while(r.next())x.add(read(r));return x;}}
- public Optional<ReferenceDistance> nearestReference(long id)throws SQLException{try(Connection c=DatabaseConnection.open()){String schema;try(PreparedStatement s=c.prepareStatement("SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='postgis'");ResultSet rs=s.executeQuery()){if(!rs.next())throw new SQLException("PostGIS extension is unavailable");schema=rs.getString(1);}String fn="\""+schema.replace("\"","\"\"")+"\".ST_Distance";String sql="SELECT b.location_id,b.name,"+fn+"(a.geom,b.geom)/1000.0 AS distance_km FROM locations a CROSS JOIN LATERAL(SELECT location_id,name,geom FROM locations WHERE is_reference=true AND location_id<>a.location_id ORDER BY "+fn+"(a.geom,geom) LIMIT 1)b WHERE a.location_id=?";try(PreparedStatement p=c.prepareStatement(sql)){p.setLong(1,id);try(ResultSet r=p.executeQuery()){return r.next()?Optional.of(new ReferenceDistance(r.getLong(1),r.getString(2),r.getDouble(3))):Optional.empty();}}}}
- public record ReferenceDistance(long locationId,String name,double distanceKm){}
- private Location read(ResultSet r)throws SQLException{return new Location(r.getLong(1),r.getString(2),r.getString(3),r.getDouble(4),r.getDouble(5),r.getString(6),r.getBoolean(7),r.getDouble(8),r.getDouble(9),r.getDouble(10),r.getDouble(11));}
- public void save(Location l)throws SQLException{l.validate();String sql=l.id()==0?"INSERT INTO locations(code,name,latitude,longitude,area_type,is_reference,vegetation_pct,built_up_pct,road_coverage_pct,traffic_density) VALUES(?,?,?,?,?::location_area_type,?,?,?, ?,?)":"UPDATE locations SET code=?,name=?,latitude=?,longitude=?,area_type=?::location_area_type,is_reference=?,vegetation_pct=?,built_up_pct=?,road_coverage_pct=?,traffic_density=? WHERE location_id=?";try(Connection c=DatabaseConnection.open();PreparedStatement p=c.prepareStatement(sql)){int i=1;p.setString(i++,l.code());p.setString(i++,l.name());p.setDouble(i++,l.latitude());p.setDouble(i++,l.longitude());p.setString(i++,l.areaType());p.setBoolean(i++,l.reference());p.setDouble(i++,l.vegetation());p.setDouble(i++,l.builtUp());p.setDouble(i++,l.roadCoverage());p.setDouble(i++,l.traffic());if(l.id()!=0)p.setLong(i,l.id());p.executeUpdate();}}
- public void delete(long id)throws SQLException{try(Connection c=DatabaseConnection.open();PreparedStatement p=c.prepareStatement("DELETE FROM locations WHERE location_id=?")){p.setLong(1,id);p.executeUpdate();}}
+  public List<Location> all() throws SQLException {
+    String sql =
+        """
+                SELECT location_id, code, name, latitude, longitude, area_type::text, is_reference,
+                       vegetation_pct, built_up_pct, road_coverage_pct, traffic_density
+                FROM public.locations ORDER BY name
+                """;
+    try (Connection connection = DatabaseConnection.open();
+        PreparedStatement statement = connection.prepareStatement(sql);
+        ResultSet result = statement.executeQuery()) {
+      List<Location> locations = new ArrayList<>();
+      while (result.next()) locations.add(read(result));
+      return locations;
+    }
+  }
+
+  public Optional<ReferenceDistance> nearestReference(long locationId) throws SQLException {
+    return new ReadingDAO()
+        .nearestReferences().entrySet().stream()
+            .filter(entry -> entry.getKey() == locationId)
+            .map(Map.Entry::getValue)
+            .findFirst();
+  }
+
+  public record ReferenceDistance(long locationId, String name, double distanceKm) {}
+
+  private Location read(ResultSet result) throws SQLException {
+    return new Location(
+        result.getLong(1),
+        result.getString(2),
+        result.getString(3),
+        result.getDouble(4),
+        result.getDouble(5),
+        result.getString(6),
+        result.getBoolean(7),
+        result.getDouble(8),
+        result.getDouble(9),
+        result.getDouble(10),
+        result.getDouble(11));
+  }
+
+  public void save(Location location) throws SQLException {
+    location.validate();
+    boolean insert = location.id() == 0;
+    String sql =
+        insert
+            ? """
+                  INSERT INTO public.locations(code, name, latitude, longitude, area_type, is_reference,
+                      vegetation_pct, built_up_pct, road_coverage_pct, traffic_density)
+                  VALUES (?, ?, ?, ?, ?::public.location_area_type, ?, ?, ?, ?, ?)
+                  """
+            : """
+                  UPDATE public.locations SET code=?, name=?, latitude=?, longitude=?,
+                      area_type=?::public.location_area_type, is_reference=?, vegetation_pct=?,
+                      built_up_pct=?, road_coverage_pct=?, traffic_density=? WHERE location_id=?
+                  """;
+    try (Connection connection = DatabaseConnection.open();
+        PreparedStatement statement = connection.prepareStatement(sql)) {
+      statement.setString(1, location.code());
+      statement.setString(2, location.name());
+      statement.setDouble(3, location.latitude());
+      statement.setDouble(4, location.longitude());
+      statement.setString(5, location.areaType());
+      statement.setBoolean(6, location.reference());
+      statement.setDouble(7, location.vegetation());
+      statement.setDouble(8, location.builtUp());
+      statement.setDouble(9, location.roadCoverage());
+      statement.setDouble(10, location.traffic());
+      if (!insert) statement.setLong(11, location.id());
+      statement.executeUpdate();
+    }
+  }
+
+  public void delete(long id) throws SQLException {
+    try (Connection connection = DatabaseConnection.open();
+        PreparedStatement statement =
+            connection.prepareStatement("DELETE FROM public.locations WHERE location_id=?")) {
+      statement.setLong(1, id);
+      statement.executeUpdate();
+    }
+  }
 }

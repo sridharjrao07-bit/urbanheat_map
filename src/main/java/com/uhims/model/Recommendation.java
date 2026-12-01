@@ -1,2 +1,3 @@
 package com.uhims.model;
-public record Recommendation(String text,String trigger) {}
+
+public record Recommendation(String text, String trigger) {}
