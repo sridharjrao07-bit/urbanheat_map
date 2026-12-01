@@ -1,3 +1,74 @@
 package com.uhims.ui;
-import com.uhims.dao.ReportDAO;import javafx.application.Platform;import javafx.scene.control.*;import javafx.scene.layout.*;
-public class ReportHistoryPane extends VBox {private final ListView<String> list=new ListView<>();public ReportHistoryPane(){Button reload=new Button("Reload report history");reload.setOnAction(e->load());getChildren().addAll(reload,list);load();}private void load(){new Thread(()->{try{var rows=new ReportDAO().history();Platform.runLater(()->list.getItems().setAll(rows));}catch(Exception e){Platform.runLater(()->list.getItems().setAll("Could not load report history: "+e.getMessage()));}}).start();}}
+
+import com.uhims.dao.ReportDAO;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import javafx.application.Platform;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.layout.VBox;
+
+public class ReportHistoryPane extends VBox {
+  private static final DateTimeFormatter GENERATED_FORMAT =
+      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z").withZone(ZoneId.of("Asia/Kolkata"));
+  private final ListView<ReportDAO.ReportRecord> list = new ListView<>();
+  private final Label status = new Label();
+
+  public ReportHistoryPane() {
+    Button reload = new Button("Reload report history");
+    reload.setOnAction(event -> load());
+    list.setCellFactory(
+        ignored ->
+            new ListCell<>() {
+              @Override
+              protected void updateItem(ReportDAO.ReportRecord report, boolean empty) {
+                super.updateItem(report, empty);
+                if (empty || report == null) {
+                  setText(null);
+                } else {
+                  String hottest =
+                      report.hottestName() == null ? "Unavailable" : report.hottestName();
+                  setText(
+                      "#"
+                          + report.id()
+                          + " | "
+                          + GENERATED_FORMAT.format(report.generatedAt())
+                          + " | "
+                          + report.selectedDate()
+                          + " "
+                          + report.slot()
+                          + " | hottest: "
+                          + hottest
+                          + " | coverage "
+                          + report.coverage());
+                }
+              }
+            });
+    getChildren().addAll(reload, status, list);
+    load();
+  }
+
+  private void load() {
+    status.setText("Loading report history…");
+    new Thread(
+            () -> {
+              try {
+                var reports = new ReportDAO().history();
+                Platform.runLater(
+                    () -> {
+                      list.getItems().setAll(reports);
+                      status.setText(reports.isEmpty() ? "No saved reports." : "");
+                    });
+              } catch (Exception exception) {
+                Platform.runLater(
+                    () ->
+                        status.setText(
+                            "Report history could not be loaded. Check the database connection."));
+              }
+            },
+            "load-report-history")
+        .start();
+  }
+}

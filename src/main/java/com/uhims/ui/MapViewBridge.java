@@ -1,7 +1,120 @@
 package com.uhims.ui;
-import com.google.gson.*;import com.uhims.model.HeatAnalysisResult;import javafx.scene.web.WebView;import java.util.*;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import com.uhims.dao.LocationDAO;
+import com.uhims.dao.ReadingDAO;
+import com.uhims.model.HeatAnalysisResult;
+import com.uhims.model.Location;
+import com.uhims.service.RecommendationEngine;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import javafx.concurrent.Task;
+import javafx.scene.web.WebView;
+
 public class MapViewBridge {
- private final WebView view;private volatile String pending;private volatile boolean ready;public MapViewBridge(WebView view){this.view=view;var worker=view.getEngine().getLoadWorker();ready=worker.getState()==javafx.concurrent.Worker.State.SUCCEEDED;worker.stateProperty().addListener((o,a,b)->{if(b==javafx.concurrent.Worker.State.SUCCEEDED){ready=true;String p=pending;if(p!=null)send(p);}});}
- public void render(List<HeatAnalysisResult> results){new Thread(()->{JsonArray arr=new JsonArray();com.uhims.dao.LocationDAO dao=new com.uhims.dao.LocationDAO();com.uhims.service.RecommendationEngine engine=new com.uhims.service.RecommendationEngine();for(var r:results){JsonObject x=new JsonObject();var l=r.location();x.addProperty("id",l.id());x.addProperty("name",l.name());x.addProperty("lat",l.latitude());x.addProperty("lon",l.longitude());if(r.temperatureC()!=null)x.addProperty("temp",r.temperatureC());else x.add("temp",JsonNull.INSTANCE);if(r.uhi()!=null)x.addProperty("uhi",r.uhi());else x.add("uhi",JsonNull.INSTANCE);if(r.priority()!=null)x.addProperty("priority",r.roundedPriority());else x.add("priority",JsonNull.INSTANCE);x.addProperty("zone",r.zone());x.addProperty("reference",l.reference());x.addProperty("vegetation",l.vegetation());x.addProperty("built",l.builtUp());x.addProperty("road",l.roadCoverage());x.addProperty("traffic",l.traffic());String nearest=null;try{var n=dao.nearestReference(l.id());if(n.isPresent())nearest=n.get().name()+" ("+String.format(Locale.ROOT,"%.2f",n.get().distanceKm())+" km straight-line distance)";}catch(Exception ignored){}x.addProperty("nearest",nearest);JsonArray recs=new JsonArray();for(var rec:engine.forSite(l,nearest))recs.add(rec.text()+" — "+rec.trigger());x.add("recommendations",recs);arr.add(x);}pending=arr.toString();if(ready)send(pending);}).start();}
- private void send(String payload){javafx.application.Platform.runLater(()->view.getEngine().executeScript("if(window.setHeatPoints) setHeatPoints("+payload+")"));}
+  private final WebView view;
+  private final Consumer<String> status;
+  private volatile String pending;
+  private volatile boolean ready;
+
+  public MapViewBridge(WebView view, Consumer<String> status) {
+    this.view = view;
+    this.status = status;
+    var worker = view.getEngine().getLoadWorker();
+    ready = worker.getState() == javafx.concurrent.Worker.State.SUCCEEDED;
+    worker
+        .stateProperty()
+        .addListener(
+            (observable, oldState, newState) -> {
+              if (newState == javafx.concurrent.Worker.State.SUCCEEDED) {
+                ready = true;
+                String payload = pending;
+                if (payload != null) send(payload);
+              }
+            });
+  }
+
+  public void render(List<HeatAnalysisResult> results) {
+    Task<MapData> task =
+        new Task<>() {
+          @Override
+          protected MapData call() {
+            Map<Long, LocationDAO.ReferenceDistance> nearest = Map.of();
+            String warning = null;
+            try {
+              nearest = new ReadingDAO().nearestReferences();
+            } catch (Exception e) {
+              warning = "Nearest-reference details are temporarily unavailable.";
+            }
+            JsonArray points = new JsonArray();
+            RecommendationEngine recommendations = new RecommendationEngine();
+            for (HeatAnalysisResult result : results) {
+              Location location = result.location();
+              LocationDAO.ReferenceDistance reference = nearest.get(location.id());
+              String nearestLabel =
+                  reference == null
+                      ? null
+                      : reference.name()
+                          + " ("
+                          + String.format(java.util.Locale.ROOT, "%.2f", reference.distanceKm())
+                          + " km straight-line distance)";
+              JsonObject point = new JsonObject();
+              point.addProperty("id", location.id());
+              point.addProperty("name", location.name());
+              point.addProperty("lat", location.latitude());
+              point.addProperty("lon", location.longitude());
+              add(point, "temp", result.temperatureC());
+              add(point, "uhi", result.uhi());
+              if (result.priority() == null) point.add("priority", JsonNull.INSTANCE);
+              else point.addProperty("priority", result.roundedPriority());
+              point.addProperty("zone", result.zone());
+              point.addProperty("reference", location.reference());
+              point.addProperty("vegetation", location.vegetation());
+              point.addProperty("built", location.builtUp());
+              point.addProperty("road", location.roadCoverage());
+              point.addProperty("traffic", location.traffic());
+              if (nearestLabel == null) point.add("nearest", JsonNull.INSTANCE);
+              else point.addProperty("nearest", nearestLabel);
+              JsonArray advice = new JsonArray();
+              recommendations
+                  .forSite(location, nearestLabel)
+                  .forEach(item -> advice.add(item.text() + " — " + item.trigger()));
+              point.add("recommendations", advice);
+              points.add(point);
+            }
+            return new MapData(points.toString(), warning);
+          }
+        };
+    task.setOnSucceeded(
+        event -> {
+          MapData data = task.getValue();
+          pending = data.payload();
+          if (ready) send(pending);
+          if (data.warning() != null) status.accept(data.warning());
+        });
+    task.setOnFailed(
+        event ->
+            status.accept(
+                "Map details could not be prepared. Reload the dashboard and try again."));
+    Thread thread = new Thread(task, "map-data-task");
+    thread.setDaemon(true);
+    thread.start();
+  }
+
+  private static void add(JsonObject point, String key, Double value) {
+    if (value == null) point.add(key, JsonNull.INSTANCE);
+    else point.addProperty(key, value);
+  }
+
+  private void send(String payload) {
+    javafx.application.Platform.runLater(
+        () ->
+            view.getEngine()
+                .executeScript("if(window.setHeatPoints) setHeatPoints(" + payload + ")"));
+  }
+
+  private record MapData(String payload, String warning) {}
 }

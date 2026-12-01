@@ -1,16 +1,294 @@
 package com.uhims.service;
-import com.uhims.model.*;import java.time.*;import java.util.*;
+
+import com.uhims.model.HeatAnalysisResult;
+import com.uhims.model.Location;
+import com.uhims.model.TemperatureReading;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 public final class HeatCalculatorService {
- public static final ZoneId ZONE=ZoneId.of("Asia/Kolkata");
- public enum Slot{Morning,Afternoon,Night;public static Slot at(LocalTime t){if(!t.isBefore(LocalTime.of(6,0))&&t.isBefore(LocalTime.NOON))return Morning;if(!t.isBefore(LocalTime.NOON)&&t.isBefore(LocalTime.of(18,0)))return Afternoon;return Night;}}
- public record Site(Location location,List<TemperatureReading> readings){}
- public record Analysis(List<HeatAnalysisResult> sites,Double baseline,String provenance,int coverage,int eligibleSites,Double meanTemperature,Double meanUhi,HeatAnalysisResult hottest){}
- public static String zone(double u){if(u<2)return "Low";if(u<4)return "Moderate";if(u<6)return "High";return "Very High";}
- public static String tier(int score){if(score<=25)return "Maintain Current Conditions";if(score<=50)return "Moderate Improvements";if(score<=75)return "High Priority Improvements";return "Urgent Improvements";}
- public static int roundedPriority(double score){return (int)Math.round(score);}
- public static double priority(double uhi,Location l){double h=Math.max(0,Math.min(1,uhi/10));return 100*(.35*h+.30*(1-l.vegetation()/100)+.15*l.builtUp()/100+.10*l.roadCoverage()/100+.10*l.traffic()/100);}
- public static Analysis analyze(List<Site> sites,LocalDate date,Slot slot,Instant now){Map<Long,Double> avg=new HashMap<>();Map<Long,Instant> latest=new HashMap<>();for(Site s:sites){List<TemperatureReading> rs=s.readings().stream().filter(r->r.recordedAt().atZone(ZONE).toLocalDate().equals(date)&&Slot.at(r.recordedAt().atZone(ZONE).toLocalTime())==slot).toList();if(!rs.isEmpty()){avg.put(s.location().id(),rs.stream().mapToDouble(TemperatureReading::temperatureC).average().orElseThrow());latest.put(s.location().id(),rs.stream().map(TemperatureReading::recordedAt).max(Instant::compareTo).orElseThrow());}}
- List<Site> refs=sites.stream().filter(s->s.location().reference()&&avg.containsKey(s.location().id())).toList();Double base=null;String provenance="Unavailable: no eligible reference reading";if(!refs.isEmpty()){base=refs.stream().mapToDouble(s->avg.get(s.location().id())).average().orElseThrow();provenance="Equal-weight mean of "+refs.size()+" monitored green reference sites";}else{Instant cutoff=cutoff(date,slot,now);record Candidate(Site s,TemperatureReading r){}Candidate c=sites.stream().filter(s->s.location().reference()).flatMap(s->s.readings().stream().filter(r->!r.recordedAt().isAfter(cutoff)).map(r->new Candidate(s,r))).max(Comparator.comparing(x->x.r().recordedAt())).orElse(null);if(c!=null){base=c.r().temperatureC();provenance="Fallback: "+c.s().location().name()+" at "+c.r().recordedAt()+" (age "+Duration.between(c.r().recordedAt(),now).toHours()+" h)";}}
- List<HeatAnalysisResult> out=new ArrayList<>();for(Site s:sites){Double t=avg.get(s.location().id());Double u=base==null||t==null?null:t-base;Double p=base==null||t==null||s.location().reference()?null:priority(u,s.location());int rp=p==null?0:roundedPriority(p);out.add(new HeatAnalysisResult(s.location(),t,u,p,rp,p==null?"Unavailable":tier(rp),u==null?"Unavailable":zone(u)));}List<HeatAnalysisResult> elig=out.stream().filter(x->!x.location().reference()&&x.temperatureC()!=null).toList();Double mt=elig.isEmpty()?null:elig.stream().mapToDouble(HeatAnalysisResult::temperatureC).average().orElseThrow();Double mu=elig.stream().filter(x->x.uhi()!=null).mapToDouble(HeatAnalysisResult::uhi).average().stream().boxed().findFirst().orElse(null);HeatAnalysisResult hot=elig.stream().max(Comparator.comparing(x->x.temperatureC())).orElse(null);return new Analysis(List.copyOf(out),base,provenance,elig.size(),sites.stream().filter(s->!s.location().reference()).toList().size(),mt,mu,hot);}
- private static Instant cutoff(LocalDate d,Slot s,Instant now){ZonedDateTime current=now.atZone(ZONE);Instant end;if(s==Slot.Morning)end=d.atTime(12,0).atZone(ZONE).toInstant().minusNanos(1);else if(s==Slot.Afternoon)end=d.atTime(18,0).atZone(ZONE).toInstant().minusNanos(1);else if(d.isBefore(current.toLocalDate()))end=d.atTime(23,59,59).atZone(ZONE).toInstant();else if(d.isAfter(current.toLocalDate()))end=now;else if(current.getHour()<6)end=now;else if(current.getHour()<18)end=d.atTime(6,0).atZone(ZONE).toInstant().minusNanos(1);else end=now;return end.isAfter(now)?now:end;}
+  public static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
+  private static final PriorityWeights WEIGHTS = PriorityWeights.load();
+
+  private HeatCalculatorService() {}
+
+  public enum Slot {
+    Morning,
+    Afternoon,
+    Night;
+
+    public static Slot at(LocalTime time) {
+      if (!time.isBefore(LocalTime.of(6, 0)) && time.isBefore(LocalTime.NOON)) return Morning;
+      if (!time.isBefore(LocalTime.NOON) && time.isBefore(LocalTime.of(18, 0))) return Afternoon;
+      return Night;
+    }
+  }
+
+  public record Site(Location location, List<TemperatureReading> readings) {}
+
+  public record Analysis(
+      List<HeatAnalysisResult> sites,
+      Double baseline,
+      String provenance,
+      int coverage,
+      int eligibleSites,
+      Double meanTemperature,
+      Double meanUhi,
+      HeatAnalysisResult hottest,
+      List<String> dataSources,
+      List<String> spatialWarnings) {}
+
+  public record PriorityWeights(
+      double uhi, double vegetation, double builtUp, double road, double traffic) {
+    public static PriorityWeights defaults() {
+      return new PriorityWeights(.35, .30, .15, .10, .10);
+    }
+
+    public double sum() {
+      return uhi + vegetation + builtUp + road + traffic;
+    }
+
+    public PriorityWeights normalized() {
+      double total = sum();
+      return new PriorityWeights(
+          uhi / total, vegetation / total, builtUp / total, road / total, traffic / total);
+    }
+
+    private static PriorityWeights load() {
+      try (var input = HeatCalculatorService.class.getResourceAsStream("/priority.properties")) {
+        if (input == null) return defaults();
+        var properties = new java.util.Properties();
+        properties.load(input);
+        PriorityWeights weights =
+            new PriorityWeights(
+                Double.parseDouble(properties.getProperty("uhi")),
+                Double.parseDouble(properties.getProperty("vegetation")),
+                Double.parseDouble(properties.getProperty("builtUp")),
+                Double.parseDouble(properties.getProperty("road")),
+                Double.parseDouble(properties.getProperty("traffic")));
+        if (!Double.isFinite(weights.sum())
+            || weights.sum() <= 0
+            || List.of(
+                    weights.uhi, weights.vegetation, weights.builtUp, weights.road, weights.traffic)
+                .stream()
+                .anyMatch(weight -> !Double.isFinite(weight) || weight < 0)) {
+          throw new IllegalArgumentException("Priority weights must be finite and non-negative.");
+        }
+        return weights.normalized();
+      } catch (Exception ignored) {
+        return defaults();
+      }
+    }
+  }
+
+  public static PriorityWeights priorityWeights() {
+    return WEIGHTS;
+  }
+
+  public static String zone(double uhi) {
+    if (uhi < 2) return "Low";
+    if (uhi < 4) return "Moderate";
+    if (uhi < 6) return "High";
+    return "Very High";
+  }
+
+  public static String tier(int score) {
+    if (score <= 25) return "Maintain Current Conditions";
+    if (score <= 50) return "Moderate Improvements";
+    if (score <= 75) return "High Priority Improvements";
+    return "Urgent Improvements";
+  }
+
+  public static int roundedPriority(double score) {
+    return (int) Math.round(score);
+  }
+
+  public static double priority(double uhi, Location location) {
+    return priority(uhi, location, WEIGHTS);
+  }
+
+  static double priority(double uhi, Location location, PriorityWeights weights) {
+    double heat = Math.max(0, Math.min(1, uhi / 10));
+    return 100
+        * (weights.uhi * heat
+            + weights.vegetation * (1 - location.vegetation() / 100)
+            + weights.builtUp * location.builtUp() / 100
+            + weights.road * location.roadCoverage() / 100
+            + weights.traffic * location.traffic() / 100);
+  }
+
+  /** Early-morning observations belong to the night that began on the prior evening. */
+  public static LocalDate observationDate(Instant recordedAt) {
+    ZonedDateTime local = recordedAt.atZone(ZONE);
+    if (Slot.at(local.toLocalTime()) == Slot.Night
+        && local.toLocalTime().isBefore(LocalTime.of(6, 0))) {
+      return local.toLocalDate().minusDays(1);
+    }
+    return local.toLocalDate();
+  }
+
+  public static Analysis analyze(List<Site> sites, LocalDate date, Slot slot, Instant now) {
+    Map<Long, Double> averages = new HashMap<>();
+    List<TemperatureReading> selectedReadings = new ArrayList<>();
+    for (Site site : sites) {
+      List<TemperatureReading> readings =
+          site.readings().stream()
+              .filter(
+                  reading ->
+                      observationDate(reading.recordedAt()).equals(date)
+                          && Slot.at(reading.recordedAt().atZone(ZONE).toLocalTime()) == slot)
+              .toList();
+      selectedReadings.addAll(readings);
+      if (!readings.isEmpty()) {
+        averages.put(
+            site.location().id(),
+            readings.stream()
+                .mapToDouble(TemperatureReading::temperatureC)
+                .average()
+                .orElseThrow());
+      }
+    }
+
+    List<Site> references =
+        sites.stream()
+            .filter(
+                site -> site.location().reference() && averages.containsKey(site.location().id()))
+            .toList();
+    Double baseline = null;
+    String provenance = "Unavailable: no eligible reference reading";
+    if (!references.isEmpty()) {
+      baseline =
+          references.stream()
+              .mapToDouble(site -> averages.get(site.location().id()))
+              .average()
+              .orElseThrow();
+      provenance = "Equal-weight mean of " + references.size() + " monitored green reference sites";
+    } else {
+      Instant cutoff = cutoff(date, slot, now);
+      record Candidate(Site site, TemperatureReading reading) {}
+      Candidate latest =
+          sites.stream()
+              .filter(site -> site.location().reference())
+              .flatMap(
+                  site ->
+                      site.readings().stream()
+                          .filter(reading -> !reading.recordedAt().isAfter(cutoff))
+                          .map(reading -> new Candidate(site, reading)))
+              .max(Comparator.comparing(candidate -> candidate.reading().recordedAt()))
+              .orElse(null);
+      if (latest != null) {
+        baseline = latest.reading().temperatureC();
+        long age = Duration.between(latest.reading().recordedAt(), now).toHours();
+        provenance =
+            "Fallback: "
+                + latest.site().location().name()
+                + " at "
+                + latest.reading().recordedAt()
+                + " (age "
+                + age
+                + " h)";
+      }
+    }
+
+    List<HeatAnalysisResult> results = new ArrayList<>();
+    for (Site site : sites) {
+      Double temperature = averages.get(site.location().id());
+      Double uhi = baseline == null || temperature == null ? null : temperature - baseline;
+      Double score =
+          baseline == null || temperature == null || site.location().reference()
+              ? null
+              : priority(uhi, site.location());
+      int rounded = score == null ? 0 : roundedPriority(score);
+      results.add(
+          new HeatAnalysisResult(
+              site.location(),
+              temperature,
+              uhi,
+              score,
+              rounded,
+              score == null ? "Unavailable" : tier(rounded),
+              uhi == null ? "Unavailable" : zone(uhi)));
+    }
+
+    List<HeatAnalysisResult> monitored =
+        results.stream()
+            .filter(result -> !result.location().reference() && result.temperatureC() != null)
+            .toList();
+    Double meanTemperature =
+        monitored.isEmpty()
+            ? null
+            : monitored.stream()
+                .mapToDouble(HeatAnalysisResult::temperatureC)
+                .average()
+                .orElseThrow();
+    Double meanUhi =
+        monitored.stream()
+            .filter(result -> result.uhi() != null)
+            .mapToDouble(HeatAnalysisResult::uhi)
+            .average()
+            .stream()
+            .boxed()
+            .findFirst()
+            .orElse(null);
+    HeatAnalysisResult hottest =
+        monitored.stream().max(Comparator.comparing(result -> result.temperatureC())).orElse(null);
+    List<String> sources =
+        selectedReadings.stream().map(TemperatureReading::source).distinct().sorted().toList();
+    Map<String, java.util.Set<String>> locationsByGridCell = new HashMap<>();
+    selectedReadings.stream()
+        .filter(reading -> "Open-Meteo API".equals(reading.source()))
+        .filter(reading -> reading.modelGridCell() != null && !reading.modelGridCell().isBlank())
+        .forEach(
+            reading ->
+                locationsByGridCell
+                    .computeIfAbsent(reading.modelGridCell(), ignored -> new java.util.TreeSet<>())
+                    .add(
+                        sites.stream()
+                            .filter(site -> site.location().id() == reading.locationId())
+                            .map(site -> site.location().name())
+                            .findFirst()
+                            .orElse("Unknown site")));
+    List<String> spatialWarnings =
+        locationsByGridCell.entrySet().stream()
+            .filter(entry -> entry.getValue().size() > 1)
+            .map(
+                entry ->
+                    String.join(", ", entry.getValue())
+                        + " share Open-Meteo grid cell "
+                        + entry.getKey()
+                        + "; their modeled readings are not independent site-level observations.")
+            .toList();
+    return new Analysis(
+        List.copyOf(results),
+        baseline,
+        provenance,
+        monitored.size(),
+        (int) sites.stream().filter(site -> !site.location().reference()).count(),
+        meanTemperature,
+        meanUhi,
+        hottest,
+        sources,
+        spatialWarnings);
+  }
+
+  private static Instant cutoff(LocalDate date, Slot slot, Instant now) {
+    LocalDate nextDay = slot == Slot.Night ? date.plusDays(1) : date;
+    LocalTime endTime =
+        switch (slot) {
+          case Morning -> LocalTime.NOON;
+          case Afternoon -> LocalTime.of(18, 0);
+          case Night -> LocalTime.of(6, 0);
+        };
+    Instant periodEnd = nextDay.atTime(endTime).atZone(ZONE).toInstant().minusNanos(1);
+    return periodEnd.isAfter(now) ? now : periodEnd;
+  }
 }

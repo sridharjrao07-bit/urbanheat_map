@@ -1,12 +1,165 @@
 package com.uhims.service;
-import com.uhims.model.*;import org.junit.jupiter.api.Test;import java.time.*;import java.util.*;import static org.junit.jupiter.api.Assertions.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.uhims.model.*;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+
 class HeatCalculatorServiceTest {
- Location loc(long id,boolean ref,double v,double b,double road,double traffic){return new Location(id,"L"+id,"site"+id,12,77,ref?"Green/Reference":"Residential",ref,v,b,road,traffic);}
- @Test void thresholdBoundaries(){assertEquals("Low",HeatCalculatorService.zone(1.999));assertEquals("Moderate",HeatCalculatorService.zone(2));assertEquals("High",HeatCalculatorService.zone(4));assertEquals("Very High",HeatCalculatorService.zone(6));}
- @Test void slotBoundariesAreCentralized(){assertEquals(HeatCalculatorService.Slot.Night,HeatCalculatorService.Slot.at(LocalTime.of(5,59)));assertEquals(HeatCalculatorService.Slot.Morning,HeatCalculatorService.Slot.at(LocalTime.of(6,0)));assertEquals(HeatCalculatorService.Slot.Morning,HeatCalculatorService.Slot.at(LocalTime.of(11,59)));assertEquals(HeatCalculatorService.Slot.Afternoon,HeatCalculatorService.Slot.at(LocalTime.NOON));assertEquals(HeatCalculatorService.Slot.Afternoon,HeatCalculatorService.Slot.at(LocalTime.of(17,59)));assertEquals(HeatCalculatorService.Slot.Night,HeatCalculatorService.Slot.at(LocalTime.of(18,0)));}
- @Test void priorityRoundsBeforeTier(){assertEquals(25,HeatCalculatorService.roundedPriority(25.49));assertEquals("Maintain Current Conditions",HeatCalculatorService.tier(25));assertEquals("Moderate Improvements",HeatCalculatorService.tier(26));assertEquals("High Priority Improvements",HeatCalculatorService.tier(51));assertEquals("Urgent Improvements",HeatCalculatorService.tier(76));}
- @Test void referenceSitesHaveEqualWeight(){LocalDate d=LocalDate.of(2025,8,15);Instant t=d.atTime(14,0).atZone(HeatCalculatorService.ZONE).toInstant();var s1=new HeatCalculatorService.Site(loc(1,true,50,20,10,10),List.of(new TemperatureReading(1,20,t,"Manual")));var s2=new HeatCalculatorService.Site(loc(2,true,50,20,10,10),List.of(new TemperatureReading(2,30,t,"Manual")));var target=new HeatCalculatorService.Site(loc(3,false,50,20,10,10),List.of(new TemperatureReading(3,29,t,"Manual")));var a=HeatCalculatorService.analyze(List.of(s1,s2,target),d,HeatCalculatorService.Slot.Afternoon,t.plusSeconds(1));assertEquals(25,a.baseline());assertEquals(4,target==null?0:a.sites().get(2).uhi());}
- @Test void unavailableBaselineDoesNotSubstituteZero(){var site=new HeatCalculatorService.Site(loc(4,false,10,60,20,40),List.of());var a=HeatCalculatorService.analyze(List.of(site),LocalDate.of(2025,8,15),HeatCalculatorService.Slot.Afternoon,Instant.parse("2025-08-15T13:00:00Z"));assertNull(a.baseline());assertNull(a.sites().get(0).uhi());assertEquals("Unavailable",a.sites().get(0).tier());}
- @Test void fallbackUsesLatestNonFutureReference(){LocalDate d=LocalDate.of(2025,8,15);Instant old=d.minusDays(1).atTime(22,0).atZone(HeatCalculatorService.ZONE).toInstant(),future=d.plusDays(1).atStartOfDay(HeatCalculatorService.ZONE).toInstant();var ref=new HeatCalculatorService.Site(loc(1,true,60,20,10,10),List.of(new TemperatureReading(1,24,old,"Manual"),new TemperatureReading(1,10,future,"Manual")));var a=HeatCalculatorService.analyze(List.of(ref),d,HeatCalculatorService.Slot.Afternoon,d.atTime(15,0).atZone(HeatCalculatorService.ZONE).toInstant());assertEquals(24,a.baseline());assertTrue(a.provenance().contains("Fallback"));}
- @Test void invalidLandUseBudgetRejected(){Location l=loc(1,false,60,30,20,50);assertThrows(IllegalArgumentException.class,l::validate);}
+  Location loc(long id, boolean ref, double v, double b, double road, double traffic) {
+    return new Location(
+        id,
+        "L" + id,
+        "site" + id,
+        12,
+        77,
+        ref ? "Green/Reference" : "Residential",
+        ref,
+        v,
+        b,
+        road,
+        traffic);
+  }
+
+  @Test
+  void thresholdBoundaries() {
+    assertEquals("Low", HeatCalculatorService.zone(1.999));
+    assertEquals("Moderate", HeatCalculatorService.zone(2));
+    assertEquals("High", HeatCalculatorService.zone(4));
+    assertEquals("Very High", HeatCalculatorService.zone(6));
+  }
+
+  @Test
+  void slotBoundariesAreCentralized() {
+    assertEquals(
+        HeatCalculatorService.Slot.Night, HeatCalculatorService.Slot.at(LocalTime.of(5, 59)));
+    assertEquals(
+        HeatCalculatorService.Slot.Morning, HeatCalculatorService.Slot.at(LocalTime.of(6, 0)));
+    assertEquals(
+        HeatCalculatorService.Slot.Morning, HeatCalculatorService.Slot.at(LocalTime.of(11, 59)));
+    assertEquals(
+        HeatCalculatorService.Slot.Afternoon, HeatCalculatorService.Slot.at(LocalTime.NOON));
+    assertEquals(
+        HeatCalculatorService.Slot.Afternoon, HeatCalculatorService.Slot.at(LocalTime.of(17, 59)));
+    assertEquals(
+        HeatCalculatorService.Slot.Night, HeatCalculatorService.Slot.at(LocalTime.of(18, 0)));
+  }
+
+  @Test
+  void earlyMorningNightReadingsBelongToThePreviousEvening() {
+    LocalDate night = LocalDate.of(2025, 8, 15);
+    Instant beforeDawn =
+        night.plusDays(1).atTime(2, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    assertEquals(night, HeatCalculatorService.observationDate(beforeDawn));
+    var reference =
+        new HeatCalculatorService.Site(
+            loc(1, true, 70, 10, 5, 20),
+            List.of(new TemperatureReading(1, 24, beforeDawn, "Manual")));
+    var city =
+        new HeatCalculatorService.Site(
+            loc(2, false, 10, 60, 20, 80),
+            List.of(new TemperatureReading(2, 29, beforeDawn, "Manual")));
+    var result =
+        HeatCalculatorService.analyze(
+            List.of(reference, city),
+            night,
+            HeatCalculatorService.Slot.Night,
+            beforeDawn.plusSeconds(1));
+    assertEquals(24, result.baseline());
+    assertEquals(5, result.sites().get(1).uhi());
+  }
+
+  @Test
+  void analysisRetainsSharedOpenMeteoGridWarningsForTheReport() {
+    LocalDate date = LocalDate.of(2025, 8, 15);
+    Instant time = date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    var first =
+        new HeatCalculatorService.Site(
+            loc(1, false, 20, 50, 15, 60),
+            List.of(new TemperatureReading(1, 28, time, "Open-Meteo API", "12.0,77.0")));
+    var second =
+        new HeatCalculatorService.Site(
+            loc(2, false, 30, 40, 10, 50),
+            List.of(new TemperatureReading(2, 28, time, "Open-Meteo API", "12.0,77.0")));
+    var result =
+        HeatCalculatorService.analyze(
+            List.of(first, second),
+            date,
+            HeatCalculatorService.Slot.Afternoon,
+            time.plusSeconds(1));
+    assertEquals(1, result.spatialWarnings().size());
+    assertTrue(result.spatialWarnings().get(0).contains("site1, site2"));
+  }
+
+  @Test
+  void priorityRoundsBeforeTier() {
+    assertEquals(25, HeatCalculatorService.roundedPriority(25.49));
+    assertEquals("Maintain Current Conditions", HeatCalculatorService.tier(25));
+    assertEquals("Moderate Improvements", HeatCalculatorService.tier(26));
+    assertEquals("High Priority Improvements", HeatCalculatorService.tier(51));
+    assertEquals("Urgent Improvements", HeatCalculatorService.tier(76));
+  }
+
+  @Test
+  void referenceSitesHaveEqualWeight() {
+    LocalDate d = LocalDate.of(2025, 8, 15);
+    Instant t = d.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    var s1 =
+        new HeatCalculatorService.Site(
+            loc(1, true, 50, 20, 10, 10), List.of(new TemperatureReading(1, 20, t, "Manual")));
+    var s2 =
+        new HeatCalculatorService.Site(
+            loc(2, true, 50, 20, 10, 10), List.of(new TemperatureReading(2, 30, t, "Manual")));
+    var target =
+        new HeatCalculatorService.Site(
+            loc(3, false, 50, 20, 10, 10), List.of(new TemperatureReading(3, 29, t, "Manual")));
+    var a =
+        HeatCalculatorService.analyze(
+            List.of(s1, s2, target), d, HeatCalculatorService.Slot.Afternoon, t.plusSeconds(1));
+    assertEquals(25, a.baseline());
+    assertEquals(4, target == null ? 0 : a.sites().get(2).uhi());
+  }
+
+  @Test
+  void unavailableBaselineDoesNotSubstituteZero() {
+    var site = new HeatCalculatorService.Site(loc(4, false, 10, 60, 20, 40), List.of());
+    var a =
+        HeatCalculatorService.analyze(
+            List.of(site),
+            LocalDate.of(2025, 8, 15),
+            HeatCalculatorService.Slot.Afternoon,
+            Instant.parse("2025-08-15T13:00:00Z"));
+    assertNull(a.baseline());
+    assertNull(a.sites().get(0).uhi());
+    assertEquals("Unavailable", a.sites().get(0).tier());
+  }
+
+  @Test
+  void fallbackUsesLatestNonFutureReference() {
+    LocalDate d = LocalDate.of(2025, 8, 15);
+    Instant old = d.minusDays(1).atTime(22, 0).atZone(HeatCalculatorService.ZONE).toInstant(),
+        future = d.plusDays(1).atStartOfDay(HeatCalculatorService.ZONE).toInstant();
+    var ref =
+        new HeatCalculatorService.Site(
+            loc(1, true, 60, 20, 10, 10),
+            List.of(
+                new TemperatureReading(1, 24, old, "Manual"),
+                new TemperatureReading(1, 10, future, "Manual")));
+    var a =
+        HeatCalculatorService.analyze(
+            List.of(ref),
+            d,
+            HeatCalculatorService.Slot.Afternoon,
+            d.atTime(15, 0).atZone(HeatCalculatorService.ZONE).toInstant());
+    assertEquals(24, a.baseline());
+    assertTrue(a.provenance().contains("Fallback"));
+  }
+
+  @Test
+  void invalidLandUseBudgetRejected() {
+    Location l = loc(1, false, 60, 30, 20, 50);
+    assertThrows(IllegalArgumentException.class, l::validate);
+  }
 }

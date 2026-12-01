@@ -1,6 +1,159 @@
 package com.uhims.service;
-import com.lowagie.text.*;import com.lowagie.text.pdf.*;import com.uhims.model.*;import java.io.*;import java.nio.file.*;import java.time.*;
+
+import com.lowagie.text.Document;
+import com.lowagie.text.DocumentException;
+import com.lowagie.text.FontFactory;
+import com.lowagie.text.Paragraph;
+import com.lowagie.text.pdf.PdfPTable;
+import com.lowagie.text.pdf.PdfWriter;
+import com.uhims.model.HeatAnalysisResult;
+import com.uhims.model.Recommendation;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+
 public class PdfReportService {
- public void export(Path path,LocalDate date,HeatCalculatorService.Slot slot,HeatCalculatorService.Analysis a)throws IOException{Document d=new Document();try(OutputStream out=Files.newOutputStream(path)){PdfWriter.getInstance(d,out);d.open();d.add(new Paragraph("Urban Heat Association Screening — Bengaluru",FontFactory.getFont(FontFactory.HELVETICA_BOLD,17)));d.add(new Paragraph("Selected date: "+date+" | Slot: "+slot+" (Asia/Kolkata)"));d.add(new Paragraph("Illustrative project thresholds. Point-based monitored readings; not a continuous heat surface or citywide estimate."));d.add(new Paragraph("Baseline: "+a.provenance()+" | T_ref: "+fmt(a.baseline())));d.add(new Paragraph("Coverage: "+a.coverage()+" / "+a.eligibleSites()+" monitored non-reference sites"));d.add(new Paragraph("Mean across monitored non-reference sites: "+fmt(a.meanTemperature())+" °C | Mean UHI: "+fmt(a.meanUhi())+" °C | Maximum monitored UHI: "+fmt(a.sites().stream().filter(x->!x.location().reference()&&x.uhi()!=null).map(HeatAnalysisResult::uhi).max(Double::compareTo).orElse(null))+" °C"));PdfPTable t=new PdfPTable(6);t.setWidthPercentage(100);for(String h:new String[]{"Site","Temperature °C","UHI °C","Zone","Priority","Action tier"})t.addCell(h);for(var x:a.sites()){if(x.location().reference())continue;t.addCell(x.location().name());t.addCell(fmt(x.temperatureC()));t.addCell(fmt(x.uhi()));t.addCell(x.zone());t.addCell(x.priority()==null?"Unavailable":Integer.toString(x.roundedPriority()));t.addCell(x.tier());}d.add(t);RecommendationEngine engine=new RecommendationEngine();for(var x:a.sites()){if(x.location().reference())continue;var recs=engine.forSite(x.location(),null);d.add(new Paragraph("Recommendations for "+x.location().name()+" (local factors are potential contributors, not measured correlations): "+(recs.isEmpty()?"No listed local rule was triggered.":String.join("; ",recs.stream().map(Recommendation::text).toList()))));}d.add(new Paragraph("Interpretation: local land-use and traffic rules are screening prompts, not measured correlations or causal evidence. Missing readings and baselines are unavailable, never zero."));d.add(new Paragraph("SDG alignment: SDG 11 Sustainable Cities and Communities; SDG 13 Climate Action."));d.close();}catch(DocumentException e){throw new IOException("PDF export failed",e);}}
- private String fmt(Double v){return v==null?"Unavailable":String.format(java.util.Locale.ROOT,"%.2f",v);}
+  public void export(
+      Path path,
+      LocalDate date,
+      HeatCalculatorService.Slot slot,
+      HeatCalculatorService.Analysis analysis)
+      throws IOException {
+    Document document = new Document();
+    try (OutputStream output = Files.newOutputStream(path)) {
+      PdfWriter.getInstance(document, output);
+      document.open();
+      document.add(
+          new Paragraph(
+              "Urban Heat Association Screening — Bengaluru",
+              FontFactory.getFont(FontFactory.HELVETICA_BOLD, 17)));
+      document.add(
+          new Paragraph("Selected date: " + date + " | Slot: " + slot + " (Asia/Kolkata)"));
+      document.add(
+          new Paragraph(
+              "Illustrative project thresholds. Point-based monitored readings; not a continuous heat surface or citywide estimate."));
+      document.add(
+          new Paragraph(
+              "Baseline: " + analysis.provenance() + " | T_ref: " + format(analysis.baseline())));
+      if (analysis.provenance().startsWith("Fallback:")) {
+        document.add(
+            new Paragraph(
+                "Baseline method: this fallback uses one latest eligible reference reading. The normal baseline is the equal-weight mean of reference-site means for the selected slot."));
+      }
+      document.add(
+          new Paragraph(
+              "Coverage: "
+                  + analysis.coverage()
+                  + " / "
+                  + analysis.eligibleSites()
+                  + " monitored non-reference sites"));
+      document.add(
+          new Paragraph(
+              "Data sources for this slot: "
+                  + (analysis.dataSources().isEmpty()
+                      ? "Unavailable"
+                      : String.join(", ", analysis.dataSources()))));
+      if (analysis.dataSources().contains("Open-Meteo API")) {
+        document.add(
+            new Paragraph(
+                "Open-Meteo values are gridded model estimates, not field observations. Sites returned at the same model grid center share a modeled input; their temperature difference does not resolve site-scale UHI."));
+        for (String warning : analysis.spatialWarnings()) document.add(new Paragraph(warning));
+      }
+      document.add(
+          new Paragraph(
+              "Mean across monitored non-reference sites: "
+                  + format(analysis.meanTemperature())
+                  + " °C | Mean UHI: "
+                  + format(analysis.meanUhi())
+                  + " °C | Maximum monitored UHI: "
+                  + format(maxUhi(analysis.sites()))
+                  + " °C"));
+
+      PdfPTable sites = new PdfPTable(6);
+      sites.setWidthPercentage(100);
+      for (String heading :
+          List.of("Site", "Temperature °C", "UHI °C", "Zone", "Priority", "Action tier")) {
+        sites.addCell(heading);
+      }
+      for (HeatAnalysisResult result : analysis.sites()) {
+        if (result.location().reference()) continue;
+        sites.addCell(result.location().name());
+        sites.addCell(format(result.temperatureC()));
+        sites.addCell(format(result.uhi()));
+        sites.addCell(result.zone());
+        sites.addCell(
+            result.priority() == null ? "Unavailable" : Integer.toString(result.roundedPriority()));
+        sites.addCell(result.tier());
+      }
+      document.add(sites);
+      addSensitivity(document, analysis.sites());
+
+      RecommendationEngine engine = new RecommendationEngine();
+      for (HeatAnalysisResult result : analysis.sites()) {
+        if (result.location().reference()) continue;
+        var recommendations = engine.forSite(result.location(), null);
+        String text =
+            recommendations.isEmpty()
+                ? "No listed local rule was triggered."
+                : String.join("; ", recommendations.stream().map(Recommendation::text).toList());
+        document.add(
+            new Paragraph(
+                "Recommendations for "
+                    + result.location().name()
+                    + " (local factors are potential contributors, not measured correlations): "
+                    + text));
+      }
+      document.add(
+          new Paragraph(
+              "Interpretation: local land-use and traffic rules are screening prompts, not measured correlations or causal evidence. Missing readings and baselines are unavailable, never zero."));
+      document.add(
+          new Paragraph(
+              "Night groups 18:00 through 05:59 with the night that began the prior evening; post-midnight readings belong to the previous local date."));
+      document.add(
+          new Paragraph(
+              "SDG alignment: SDG 11 Sustainable Cities and Communities; SDG 13 Climate Action."));
+      document.close();
+    } catch (DocumentException e) {
+      throw new IOException("PDF export failed.", e);
+    }
+  }
+
+  private void addSensitivity(Document document, List<HeatAnalysisResult> results)
+      throws DocumentException {
+    List<PrioritySensitivityService.RankRange> ranges =
+        new PrioritySensitivityService().analyze(results);
+    if (ranges.isEmpty()) return;
+    document.add(
+        new Paragraph(
+            "Priority sensitivity: each configured weight varied independently by ±20%; all weights were renormalized. Rank ranges show how this heuristic screening order can change."));
+    PdfPTable table = new PdfPTable(4);
+    table.setWidthPercentage(70);
+    for (String heading : List.of("Site", "Base rank", "Best rank", "Worst rank"))
+      table.addCell(heading);
+    for (var range : ranges) {
+      table.addCell(range.site());
+      table.addCell(Integer.toString(range.baseRank()));
+      table.addCell(Integer.toString(range.bestRank()));
+      table.addCell(Integer.toString(range.worstRank()));
+    }
+    document.add(table);
+    document.add(
+        new Paragraph("Weights are heuristic and not calibrated against field observations."));
+  }
+
+  private Double maxUhi(List<HeatAnalysisResult> results) {
+    return results.stream()
+        .filter(result -> !result.location().reference() && result.uhi() != null)
+        .map(HeatAnalysisResult::uhi)
+        .max(Double::compareTo)
+        .orElse(null);
+  }
+
+  private String format(Double value) {
+    return value == null ? "Unavailable" : String.format(Locale.ROOT, "%.2f", value);
+  }
 }
