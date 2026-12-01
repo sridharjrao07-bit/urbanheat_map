@@ -1,6 +1,7 @@
 target/
 .tools/
 .m2repo/
+.env
 config.properties
 src/main/resources/config.properties
 .idea/
