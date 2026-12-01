@@ -1,4 +1,8 @@
-.chart .site-series .chart-series-line { -fx-stroke: #006D77; -fx-stroke-width: 2px; }
-.chart .site-series .chart-line-symbol { -fx-background-color: #006D77, white; }
-.chart .reference-series .chart-series-line { -fx-stroke: #C44536; -fx-stroke-width: 2px; }
-.chart .reference-series .chart-line-symbol { -fx-background-color: #C44536, white; }
+.chart .chart-series-line.site-series { -fx-stroke: #006D77; -fx-stroke-width: 2px; }
+.chart .chart-line-symbol.site-series-symbol { -fx-background-color: #006D77, white; }
+.chart .chart-series-line.reference-series { -fx-stroke: #C44536; -fx-stroke-width: 2px; }
+.chart .chart-line-symbol.reference-series-symbol { -fx-background-color: #C44536, white; }
+.chart .chart-series-line.model-site-series { -fx-stroke: #565E6B; -fx-stroke-width: 2px; -fx-stroke-dash-array: 8 5; }
+.chart .chart-line-symbol.model-site-series-symbol { -fx-background-color: #565E6B, white; }
+.chart .chart-series-line.model-reference-series { -fx-stroke: #7764A8; -fx-stroke-width: 2px; -fx-stroke-dash-array: 8 5; }
+.chart .chart-line-symbol.model-reference-series-symbol { -fx-background-color: #7764A8, white; }

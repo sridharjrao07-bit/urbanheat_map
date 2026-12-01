@@ -2,6 +2,7 @@ package com.uhims.ui;
 
 import com.uhims.model.Location;
 import com.uhims.service.HeatCalculatorService;
+import com.uhims.service.TrendChartService;
 import java.time.*;
 import java.util.*;
 import javafx.scene.chart.*;
@@ -12,6 +13,7 @@ import javafx.scene.paint.Color;
 public class TrendChartPane extends VBox {
   private final ComboBox<Location> selected = new ComboBox<>();
   private final VBox chartHolder = new VBox(8);
+  private final TrendChartService chartService = new TrendChartService();
   private List<HeatCalculatorService.Site> sites = List.of();
   private LocalDate date = LocalDate.now(HeatCalculatorService.ZONE);
 
@@ -52,9 +54,20 @@ public class TrendChartPane extends VBox {
   private void draw() {
     chartHolder.getChildren().clear();
     if (selected.getValue() == null) return;
+    TrendChartService.TrendData data = chartService.analyze(sites, selected.getValue().id(), date);
+    if (!data.hasDirectValues() && !data.hasModelValues()) {
+      Label empty =
+          new Label(
+              "No readings are available for "
+                  + selected.getValue().name()
+                  + " on "
+                  + date
+                  + ". Choose another date or add a direct reading in Collect readings.");
+      empty.setWrapText(true);
+      chartHolder.getChildren().add(empty);
+      return;
+    }
     CategoryAxis x = new CategoryAxis();
-    x.getCategories().setAll("Morning", "Afternoon", "Night");
-    x.setAutoRanging(false);
     NumberAxis y = new NumberAxis();
     y.setForceZeroInRange(false);
     LineChart<String, Number> chart = new LineChart<>(x, y);
@@ -62,85 +75,49 @@ public class TrendChartPane extends VBox {
     chart.setAnimated(false);
     chart.setCreateSymbols(true);
     chart.setLegendVisible(false);
-    chart.setTitle("Observed readings by slot — missing observations remain gaps");
+    boolean showDirect = data.hasDirectValues();
+    chart.setTitle(
+        showDirect
+            ? "Direct readings by slot — missing observations remain gaps"
+            : "Open-Meteo model context by slot — not site-level UHI");
     chart
         .getStylesheets()
         .add(Objects.requireNonNull(getClass().getResource("/trend-chart.css")).toExternalForm());
     VBox.setVgrow(chart, Priority.ALWAYS);
 
-    Double[] siteValues = new Double[3];
-    Double[] referenceValues = new Double[3];
-    Location choice = selected.getValue();
-    for (int i = 0; i < HeatCalculatorService.Slot.values().length; i++) {
-      var period = HeatCalculatorService.Slot.values()[i];
-      var selectedSite =
-          sites.stream().filter(s -> s.location().id() == choice.id()).findFirst().orElse(null);
-      List<Double> readings =
-          selectedSite == null
-              ? List.of()
-              : selectedSite.readings().stream()
-                  .filter(
-                      r ->
-                          HeatCalculatorService.observationDate(r.recordedAt()).equals(date)
-                              && HeatCalculatorService.Slot.at(
-                                      r.recordedAt()
-                                          .atZone(HeatCalculatorService.ZONE)
-                                          .toLocalTime())
-                                  == period
-                              && !"Open-Meteo API".equalsIgnoreCase(r.source()))
-                  .map(r -> r.temperatureC())
-                  .toList();
-      if (!readings.isEmpty())
-        siteValues[i] = readings.stream().mapToDouble(v -> v).average().orElseThrow();
-
-      List<Double> referenceSiteMeans =
-          sites.stream()
-              .filter(s -> s.location().reference())
-              .map(
-                  s ->
-                      s.readings().stream()
-                          .filter(
-                              r ->
-                                  HeatCalculatorService.observationDate(r.recordedAt()).equals(date)
-                                      && HeatCalculatorService.Slot.at(
-                                              r.recordedAt()
-                                                  .atZone(HeatCalculatorService.ZONE)
-                                                  .toLocalTime())
-                                          == period
-                                      && !"Open-Meteo API".equalsIgnoreCase(r.source()))
-                          .mapToDouble(r -> r.temperatureC())
-                          .average()
-                          .stream()
-                          .boxed()
-                          .findFirst()
-                          .orElse(null))
-              .filter(Objects::nonNull)
-              .toList();
-      if (!referenceSiteMeans.isEmpty())
-        referenceValues[i] =
-            referenceSiteMeans.stream().mapToDouble(v -> v).average().orElseThrow();
+    addDomainCategories(chart, data, showDirect);
+    if (showDirect) {
+      addContiguousSegments(chart, data.selectedDirect().asArray(), "site-series");
+      addContiguousSegments(chart, data.referenceDirect().asArray(), "reference-series");
+    } else {
+      addContiguousSegments(chart, data.selectedModel().asArray(), "model-site-series");
+      addContiguousSegments(chart, data.referenceModel().asArray(), "model-reference-series");
     }
-
-    addContiguousSegments(chart, siteValues, "site-series");
-    addContiguousSegments(chart, referenceValues, "reference-series");
     chartHolder.getChildren().add(chart);
-    HBox legend =
-        new HBox(
-            18,
-            legendItem("Selected non-reference site", Color.web("#006D77")),
-            legendItem("Equal-weight reference-site mean", Color.web("#C44536")));
+    HBox legend = new HBox(18);
+    if (showDirect) {
+      if (data.selectedDirect().hasValues())
+        legend.getChildren().add(legendItem("Selected non-reference site", Color.web("#006D77")));
+      if (data.referenceDirect().hasValues())
+        legend
+            .getChildren()
+            .add(legendItem("Equal-weight reference-site mean", Color.web("#C44536")));
+    } else {
+      if (data.selectedModel().hasValues())
+        legend.getChildren().add(legendItem("Selected-site model context", Color.web("#565E6B")));
+      if (data.referenceModel().hasValues())
+        legend.getChildren().add(legendItem("Reference-site model context", Color.web("#7764A8")));
+    }
     chartHolder
         .getChildren()
         .addAll(
             legend,
+            showDirect
+                ? new Label(
+                    "Open-Meteo model values are excluded when direct readings are available.")
+                : new Label(
+                    "Modeled values are shown for context only; they do not establish site-level UHI."),
             new Label("Nocturnal differences are descriptive and do not establish a mechanism."));
-    if (Arrays.stream(siteValues).allMatch(Objects::isNull))
-      chartHolder
-          .getChildren()
-          .add(
-              1,
-              new Label(
-                  "No direct non-model readings for this site and date; modeled context is excluded and missing slots remain blank."));
   }
 
   /**
@@ -163,10 +140,84 @@ public class TrendChartPane extends VBox {
               (o, oldNode, node) -> {
                 if (node != null && !node.getStyleClass().contains(styleClass))
                   node.getStyleClass().add(styleClass);
+                if (node != null) node.setStyle(lineStyle(styleClass));
               });
+      for (XYChart.Data<String, Number> point : segment.getData())
+        point
+            .nodeProperty()
+            .addListener(
+                (o, oldNode, node) -> {
+                  String symbolClass = styleClass + "-symbol";
+                  if (node != null && !node.getStyleClass().contains(symbolClass))
+                    node.getStyleClass().add(symbolClass);
+                  if (node != null) node.setStyle(symbolStyle(styleClass));
+                });
       chart.getData().add(segment);
       i = end + 1;
     }
+  }
+
+  private void addDomainCategories(
+      LineChart<String, Number> chart, TrendChartService.TrendData data, boolean direct) {
+    List<TrendChartService.SlotValues> slotValues =
+        direct
+            ? List.of(data.selectedDirect(), data.referenceDirect())
+            : List.of(data.selectedModel(), data.referenceModel());
+    List<Double> values =
+        slotValues.stream()
+            .flatMap(value -> Arrays.stream(value.asArray()))
+            .filter(Objects::nonNull)
+            .toList();
+    if (values.isEmpty()) return;
+    double minimum = Double.POSITIVE_INFINITY;
+    double maximum = Double.NEGATIVE_INFINITY;
+    for (double value : values) {
+      minimum = Math.min(minimum, value);
+      maximum = Math.max(maximum, value);
+    }
+    double anchor = (minimum + maximum) / 2;
+    XYChart.Series<String, Number> domain = new XYChart.Series<>();
+    domain.setName("domain categories");
+    for (String category : List.of("Morning", "Afternoon", "Night"))
+      domain.getData().add(new XYChart.Data<>(category, anchor));
+    domain
+        .nodeProperty()
+        .addListener(
+            (o, oldNode, node) -> {
+              if (node != null) node.setStyle("-fx-opacity: 0;");
+            });
+    for (XYChart.Data<String, Number> point : domain.getData())
+      point
+          .nodeProperty()
+          .addListener(
+              (o, oldNode, node) -> {
+                if (node != null) node.setStyle("-fx-opacity: 0;");
+              });
+    chart.getData().add(domain);
+  }
+
+  private String lineStyle(String series) {
+    return switch (series) {
+      case "site-series" -> "-fx-stroke: #006D77; -fx-stroke-width: 2px;";
+      case "reference-series" -> "-fx-stroke: #C44536; -fx-stroke-width: 2px;";
+      case "model-site-series" ->
+          "-fx-stroke: #565E6B; -fx-stroke-width: 2px; -fx-stroke-dash-array: 8 5;";
+      case "model-reference-series" ->
+          "-fx-stroke: #7764A8; -fx-stroke-width: 2px; -fx-stroke-dash-array: 8 5;";
+      default -> "";
+    };
+  }
+
+  private String symbolStyle(String series) {
+    String color =
+        switch (series) {
+          case "site-series" -> "#006D77";
+          case "reference-series" -> "#C44536";
+          case "model-site-series" -> "#565E6B";
+          case "model-reference-series" -> "#7764A8";
+          default -> "#777777";
+        };
+    return "-fx-background-color: " + color + ", white;";
   }
 
   private Label legendItem(String text, Color color) {
