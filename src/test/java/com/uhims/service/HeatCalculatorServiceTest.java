@@ -89,8 +89,73 @@ class HeatCalculatorServiceTest {
             date,
             HeatCalculatorService.Slot.Afternoon,
             time.plusSeconds(1));
-    assertEquals(1, result.spatialWarnings().size());
+    assertTrue(result.spatialWarnings().size() >= 2);
     assertTrue(result.spatialWarnings().get(0).contains("site1, site2"));
+  }
+
+  @Test
+  void modeledTemperaturesRemainContextAndCannotCreateSiteUhi() {
+    LocalDate date = LocalDate.of(2025, 8, 15);
+    Instant time = date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    var reference =
+        new HeatCalculatorService.Site(
+            loc(1, true, 70, 10, 5, 20),
+            List.of(new TemperatureReading(1, 25, time, "Open-Meteo API", "12.0,77.0")));
+    var urban =
+        new HeatCalculatorService.Site(
+            loc(2, false, 10, 60, 20, 80),
+            List.of(new TemperatureReading(2, 29, time, "Open-Meteo API", "12.1,77.1")));
+    var analysis =
+        HeatCalculatorService.analyze(
+            List.of(reference, urban),
+            date,
+            HeatCalculatorService.Slot.Afternoon,
+            time.plusSeconds(1));
+
+    assertNull(analysis.baseline());
+    assertEquals(29, analysis.sites().get(1).temperatureC());
+    assertNull(analysis.sites().get(1).uhi());
+    assertTrue(analysis.spatialWarnings().stream().anyMatch(w -> w.contains("city-level context")));
+  }
+
+  @Test
+  void analysisFlagsRepeatedLegacyModelTemperaturesAndNegativeMeanUhi() {
+    LocalDate date = LocalDate.of(2025, 8, 15);
+    Instant time = date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    List<HeatCalculatorService.Site> sites =
+        new ArrayList<>(
+            List.of(
+                new HeatCalculatorService.Site(
+                    loc(1, true, 70, 10, 5, 20),
+                    List.of(new TemperatureReading(1, 25.3, time, "Manual"))),
+                new HeatCalculatorService.Site(
+                    loc(2, true, 68, 10, 5, 20),
+                    List.of(new TemperatureReading(2, 25.3, time, "Manual")))));
+    for (int id = 3; id <= 5; id++)
+      sites.add(
+          new HeatCalculatorService.Site(
+              loc(id, false, 20, 50, 15, 60),
+              List.of(
+                  new TemperatureReading(id, 24.3, time, "Manual"),
+                  new TemperatureReading(id, 24.3, time.plusSeconds(1), "Open-Meteo API"))));
+
+    var analysis =
+        HeatCalculatorService.analyze(
+            sites, date, HeatCalculatorService.Slot.Afternoon, time.plusSeconds(1));
+
+    assertTrue(analysis.meanUhi() < 0);
+    assertTrue(analysis.spatialWarnings().stream().anyMatch(w -> w.contains("legacy Open-Meteo")));
+    assertTrue(analysis.spatialWarnings().stream().anyMatch(w -> w.contains("cooler than")));
+  }
+
+  @Test
+  void nonPositiveUhiHasNoPriorityHeatContribution() {
+    assertEquals(0, HeatCalculatorService.uhiContribution(-0.9));
+    assertEquals(0, HeatCalculatorService.uhiContribution(0));
+    assertEquals(
+        HeatCalculatorService.priorityWeights().uhi() * 50,
+        HeatCalculatorService.uhiContribution(5),
+        1e-9);
   }
 
   @Test

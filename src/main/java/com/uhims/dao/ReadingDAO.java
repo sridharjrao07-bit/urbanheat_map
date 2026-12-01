@@ -64,6 +64,7 @@ public class ReadingDAO implements ReadingWriter {
                       SELECT max(prior.recorded_at)
                       FROM public.temperature_readings prior
                       WHERE prior.location_id = l.location_id AND prior.recorded_at < ?
+                        AND prior.source::text <> 'Open-Meteo API'
                     )))
                 ORDER BY l.name, r.recorded_at
                 """;

@@ -117,13 +117,33 @@ public final class HeatCalculatorService {
   }
 
   static double priority(double uhi, Location location, PriorityWeights weights) {
+    return priority(
+        uhi,
+        location.vegetation(),
+        location.builtUp(),
+        location.roadCoverage(),
+        location.traffic(),
+        weights);
+  }
+
+  public static double priority(
+      double uhi,
+      double vegetation,
+      double builtUp,
+      double roadCoverage,
+      double traffic,
+      PriorityWeights weights) {
     double heat = Math.max(0, Math.min(1, uhi / 10));
     return 100
         * (weights.uhi * heat
-            + weights.vegetation * (1 - location.vegetation() / 100)
-            + weights.builtUp * location.builtUp() / 100
-            + weights.road * location.roadCoverage() / 100
-            + weights.traffic * location.traffic() / 100);
+            + weights.vegetation * (1 - vegetation / 100)
+            + weights.builtUp * builtUp / 100
+            + weights.road * roadCoverage / 100
+            + weights.traffic * traffic / 100);
+  }
+
+  public static double uhiContribution(double uhi) {
+    return WEIGHTS.uhi() * Math.max(0, Math.min(1, uhi / 10)) * 100;
   }
 
   /** Early-morning observations belong to the night that began on the prior evening. */
@@ -138,6 +158,7 @@ public final class HeatCalculatorService {
 
   public static Analysis analyze(List<Site> sites, LocalDate date, Slot slot, Instant now) {
     Map<Long, Double> averages = new HashMap<>();
+    Map<Long, Double> displayedTemperatures = new HashMap<>();
     List<TemperatureReading> selectedReadings = new ArrayList<>();
     for (Site site : sites) {
       List<TemperatureReading> readings =
@@ -149,12 +170,14 @@ public final class HeatCalculatorService {
               .toList();
       selectedReadings.addAll(readings);
       if (!readings.isEmpty()) {
-        averages.put(
-            site.location().id(),
-            readings.stream()
-                .mapToDouble(TemperatureReading::temperatureC)
-                .average()
-                .orElseThrow());
+        List<TemperatureReading> siteMeasurements =
+            readings.stream().filter(reading -> !isModelled(reading)).toList();
+        List<TemperatureReading> displayedReadings =
+            siteMeasurements.isEmpty() ? readings : siteMeasurements;
+        double displayedMean = average(displayedReadings);
+        displayedTemperatures.put(site.location().id(), displayedMean);
+        if (!siteMeasurements.isEmpty())
+          averages.put(site.location().id(), average(siteMeasurements));
       }
     }
 
@@ -181,6 +204,7 @@ public final class HeatCalculatorService {
               .flatMap(
                   site ->
                       site.readings().stream()
+                          .filter(reading -> !isModelled(reading))
                           .filter(reading -> !reading.recordedAt().isAfter(cutoff))
                           .map(reading -> new Candidate(site, reading)))
               .max(Comparator.comparing(candidate -> candidate.reading().recordedAt()))
@@ -201,10 +225,12 @@ public final class HeatCalculatorService {
 
     List<HeatAnalysisResult> results = new ArrayList<>();
     for (Site site : sites) {
-      Double temperature = averages.get(site.location().id());
-      Double uhi = baseline == null || temperature == null ? null : temperature - baseline;
+      Double temperature = displayedTemperatures.get(site.location().id());
+      Double measuredTemperature = averages.get(site.location().id());
+      Double uhi =
+          baseline == null || measuredTemperature == null ? null : measuredTemperature - baseline;
       Double score =
-          baseline == null || temperature == null || site.location().reference()
+          baseline == null || measuredTemperature == null || site.location().reference()
               ? null
               : priority(uhi, site.location());
       int rounded = score == null ? 0 : roundedPriority(score);
@@ -221,7 +247,7 @@ public final class HeatCalculatorService {
 
     List<HeatAnalysisResult> monitored =
         results.stream()
-            .filter(result -> !result.location().reference() && result.temperatureC() != null)
+            .filter(result -> !result.location().reference() && result.uhi() != null)
             .toList();
     Double meanTemperature =
         monitored.isEmpty()
@@ -258,15 +284,48 @@ public final class HeatCalculatorService {
                             .findFirst()
                             .orElse("Unknown site")));
     List<String> spatialWarnings =
-        locationsByGridCell.entrySet().stream()
-            .filter(entry -> entry.getValue().size() > 1)
-            .map(
-                entry ->
-                    String.join(", ", entry.getValue())
-                        + " share Open-Meteo grid cell "
-                        + entry.getKey()
-                        + "; their modeled readings are not independent site-level observations.")
-            .toList();
+        new ArrayList<>(
+            locationsByGridCell.entrySet().stream()
+                .filter(entry -> entry.getValue().size() > 1)
+                .map(
+                    entry ->
+                        String.join(", ", entry.getValue())
+                            + " share Open-Meteo grid cell "
+                            + entry.getKey()
+                            + "; their modeled readings are not independent site-level observations.")
+                .toList());
+    if (selectedReadings.stream().anyMatch(HeatCalculatorService::isModelled))
+      spatialWarnings.add(
+          "Open-Meteo values are modeled city-level context; they are excluded from site UHI and priority calculations. Use manual or station measurements for site-level comparisons.");
+    Map<Double, java.util.Set<String>> legacyTemperatures = new HashMap<>();
+    selectedReadings.stream()
+        .filter(reading -> "Open-Meteo API".equals(reading.source()))
+        .filter(reading -> reading.modelGridCell() == null || reading.modelGridCell().isBlank())
+        .forEach(
+            reading -> {
+              String name =
+                  sites.stream()
+                      .filter(site -> site.location().id() == reading.locationId())
+                      .map(site -> site.location().name())
+                      .findFirst()
+                      .orElse("Unknown site");
+              double rounded = Math.round(reading.temperatureC() * 100.0) / 100.0;
+              legacyTemperatures
+                  .computeIfAbsent(rounded, ignored -> new java.util.TreeSet<>())
+                  .add(name);
+            });
+    legacyTemperatures.entrySet().stream()
+        .filter(entry -> entry.getValue().size() >= 3)
+        .forEach(
+            entry ->
+                spatialWarnings.add(
+                    entry.getValue().size()
+                        + " legacy Open-Meteo readings equal "
+                        + String.format(java.util.Locale.ROOT, "%.2f", entry.getKey())
+                        + " °C, but have no grid-cell metadata; treat them as city-level context."));
+    if (meanUhi != null && meanUhi < 0)
+      spatialWarnings.add(
+          "Monitored non-reference sites average cooler than the green reference baseline; check data source and coverage before interpretation.");
     return new Analysis(
         List.copyOf(results),
         baseline,
@@ -278,6 +337,14 @@ public final class HeatCalculatorService {
         hottest,
         sources,
         spatialWarnings);
+  }
+
+  private static boolean isModelled(TemperatureReading reading) {
+    return "Open-Meteo API".equalsIgnoreCase(reading.source());
+  }
+
+  private static double average(List<TemperatureReading> readings) {
+    return readings.stream().mapToDouble(TemperatureReading::temperatureC).average().orElseThrow();
   }
 
   private static Instant cutoff(LocalDate date, Slot slot, Instant now) {

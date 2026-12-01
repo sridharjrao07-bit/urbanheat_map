@@ -7,6 +7,8 @@ import java.nio.file.Path;
 import java.time.*;
 import java.util.*;
 import java.util.function.Function;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -18,9 +20,11 @@ import javafx.stage.*;
 import javafx.util.Duration;
 
 public class DashboardView {
+  private static final Logger LOGGER = Logger.getLogger(DashboardView.class.getName());
   private final Stage stage;
   private final User currentUser;
   private final Label status = new Label("Loading readings…");
+  private final Label activity = new Label();
   private List<HeatCalculatorService.Site> sites = List.of();
   private HeatCalculatorService.Analysis snapshot;
   private boolean firstDataLoad = true;
@@ -41,6 +45,7 @@ public class DashboardView {
   }
 
   public void show() {
+    DatePickerFormat.apply(date);
     slot.getItems().setAll(HeatCalculatorService.Slot.values());
     slot.setValue(HeatCalculatorService.Slot.Afternoon);
     Button analyze = new Button("Analyze"),
@@ -51,14 +56,26 @@ public class DashboardView {
     pdf.setDisable(!canWrite);
     weather.setDisable(!canWrite);
     analyze.setOnAction(e -> analyze());
-    reload.setOnAction(e -> load());
+    reload.setOnAction(e -> load(true));
     pdf.setOnAction(e -> export());
     weather.setOnAction(e -> fetchWeather());
-    date.setOnAction(e -> load());
+    date.setOnAction(e -> load(true));
+    slot.setOnAction(e -> analyze());
     table.getColumns().add(column("Site", x -> x.location().name()));
     table.getColumns().add(column("Temperature °C", x -> fmt(x.temperatureC())));
     table.getColumns().add(column("UHI °C", x -> fmt(x.uhi())));
-    table.getColumns().add(column("Zone", HeatAnalysisResult::zone));
+    table
+        .getColumns()
+        .add(
+            column(
+                "UHI contribution",
+                x ->
+                    x.uhi() == null
+                        ? "Unavailable"
+                        : fmt(HeatCalculatorService.uhiContribution(x.uhi()))));
+    table
+        .getColumns()
+        .add(column("Zone", x -> x.location().reference() ? "Reference (baseline)" : x.zone()));
     table
         .getColumns()
         .add(
@@ -102,7 +119,8 @@ public class DashboardView {
               if (selected == dayNight && !sites.isEmpty()) trend.configure(sites, date.getValue());
             });
 
-    VBox root = new VBox(8, new HBox(8, date, slot, analyze, reload, weather, pdf), status, tabs);
+    VBox root =
+        new VBox(8, new HBox(8, date, slot, analyze, reload, weather, pdf), activity, status, tabs);
     root.setPadding(new Insets(12));
     VBox.setVgrow(tabs, Priority.ALWAYS);
     stage.setTitle("Bengaluru Urban Heat Monitor");
@@ -110,7 +128,7 @@ public class DashboardView {
     stage.show();
     web.getEngine()
         .load(Objects.requireNonNull(getClass().getResource("/map/map.html")).toExternalForm());
-    load();
+    load(true);
   }
 
   private TableColumn<HeatAnalysisResult, Object> column(
@@ -121,36 +139,41 @@ public class DashboardView {
     return c;
   }
 
-  private void load() {
+  private void load(boolean reportActivity) {
     status.setText("Connecting to Supabase…");
+    if (reportActivity) notice("Loading readings…");
     boolean initializeDate = firstDataLoad;
     firstDataLoad = false;
     LocalDate requestedDate = date.getValue();
-    new Thread(
-            () -> {
-              try {
-                ReadingDAO dao = new ReadingDAO();
-                LocalDate latest = dao.latestDate();
-                LocalDate selectedDate = initializeDate && latest != null ? latest : requestedDate;
-                List<HeatCalculatorService.Site> loadedSites = dao.allSites(selectedDate);
-                Platform.runLater(
-                    () -> {
-                      if (initializeDate && latest != null && !latest.equals(date.getValue())) {
-                        date.setOnAction(null);
-                        date.setValue(latest);
-                        date.setOnAction(e -> load());
-                      }
-                      sites = loadedSites;
-                      analyze();
-                    });
-              } catch (Exception e) {
-                Platform.runLater(
-                    () ->
-                        status.setText(
-                            "Supabase unavailable. Check Session Pooler host, port 5432, credentials, IPv4 network access, and sslmode=require. "));
-              }
-            })
-        .start();
+    UiExecutor.execute(
+        () -> {
+          try {
+            ReadingDAO dao = new ReadingDAO();
+            LocalDate latest = dao.latestDate();
+            LocalDate selectedDate = initializeDate && latest != null ? latest : requestedDate;
+            List<HeatCalculatorService.Site> loadedSites = dao.allSites(selectedDate);
+            Platform.runLater(
+                () -> {
+                  if (initializeDate && latest != null && !latest.equals(date.getValue())) {
+                    date.setOnAction(null);
+                    date.setValue(latest);
+                    date.setOnAction(e -> load(true));
+                  }
+                  sites = loadedSites;
+                  analyze();
+                  if (reportActivity) notice("Reloaded readings for " + selectedDate + ".");
+                });
+          } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Unable to reload dashboard readings", e);
+            Platform.runLater(
+                () -> {
+                  status.setText(
+                      "Supabase unavailable. Check Session Pooler host, port 5432, credentials, IPv4 network access, and sslmode=require.");
+                  if (reportActivity)
+                    notice("Reload failed. Check the database connection and application log.");
+                });
+          }
+        });
   }
 
   private void analyze() {
@@ -160,6 +183,8 @@ public class DashboardView {
     }
     snapshot =
         HeatCalculatorService.analyze(sites, date.getValue(), slot.getValue(), Instant.now());
+    HeatAnalysisResult previouslySelected = table.getSelectionModel().getSelectedItem();
+    Long previousId = previouslySelected == null ? null : previouslySelected.location().id();
     table.getItems().setAll(snapshot.sites());
     status.setText(
         "Baseline: "
@@ -180,10 +205,21 @@ public class DashboardView {
                 : " | model-grid warning: " + String.join(" ", snapshot.spatialWarnings())));
     mapBridge.render(snapshot.sites());
     trend.configure(sites, date.getValue());
-    snapshot.sites().stream()
-        .filter(x -> !x.location().reference())
-        .findFirst()
-        .ifPresent(table.getSelectionModel()::select);
+    HeatAnalysisResult toSelect =
+        previousId == null
+            ? null
+            : snapshot.sites().stream()
+                .filter(x -> x.location().id() == previousId)
+                .findFirst()
+                .orElse(null);
+    if (toSelect == null)
+      toSelect =
+          snapshot.sites().stream().filter(x -> !x.location().reference()).findFirst().orElse(null);
+    if (toSelect != null) table.getSelectionModel().select(toSelect);
+  }
+
+  private void notice(String message) {
+    activity.setText(LocalTime.now(HeatCalculatorService.ZONE).withNano(0) + "  " + message);
   }
 
   private String fmt(Double value) {
@@ -200,61 +236,72 @@ public class DashboardView {
     var day = date.getValue();
     var selectedSlot = slot.getValue();
     status.setText("Writing PDF and report history…");
-    new Thread(
-            () -> {
-              try {
-                new PdfReportService().export(Path.of(file.toURI()), day, selectedSlot, snap);
-                new ReportDAO().save(day, selectedSlot, snap, "Exported PDF snapshot");
-                Platform.runLater(
-                    () -> status.setText("PDF exported and matching snapshot metadata saved."));
-              } catch (Exception e) {
-                Platform.runLater(() -> status.setText("Export failed: " + e.getMessage()));
-              }
-            })
-        .start();
+    UiExecutor.execute(
+        () -> {
+          try {
+            new PdfReportService().export(Path.of(file.toURI()), day, selectedSlot, snap);
+            new ReportDAO().save(day, selectedSlot, snap, "Exported PDF snapshot");
+            Platform.runLater(
+                () -> status.setText("PDF exported and matching snapshot metadata saved."));
+          } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Unable to export PDF report", e);
+            Platform.runLater(() -> notice("PDF export failed. Check the application log."));
+          }
+        });
   }
 
   private void fetchWeather() {
-    status.setText("Fetching Open-Meteo readings…");
-    new Thread(
-            () -> {
-              List<String> failures = new ArrayList<>();
-              try {
-                List<WeatherApiService.Result> fetched =
-                    new WeatherApiService().fetch(new LocationDAO().all());
-                List<com.uhims.model.TemperatureReading> readings =
-                    fetched.stream()
-                        .filter(result -> result.reading() != null)
-                        .map(WeatherApiService.Result::reading)
-                        .toList();
+    notice("Fetching Open-Meteo readings…");
+    UiExecutor.execute(
+        () -> {
+          List<String> failures = new ArrayList<>();
+          try {
+            List<WeatherApiService.Result> fetched =
+                new WeatherApiService().fetch(new LocationDAO().all());
+            List<com.uhims.model.TemperatureReading> readings =
                 fetched.stream()
-                    .filter(result -> result.reading() == null)
-                    .forEach(
-                        result -> failures.add(result.location().name() + ": " + result.error()));
-                int successes = new ReadingDAO().addAll(readings);
-                int count = successes;
-                List<String> gridWarnings = WeatherApiService.sharedGridWarnings(fetched);
-                Platform.runLater(
-                    () -> {
-                      String warning =
-                          gridWarnings.isEmpty()
-                              ? ""
-                              : " Shared model cells: " + String.join(" ", gridWarnings);
-                      status.setText(
-                          "Open-Meteo successes: "
-                              + count
-                              + "; failures: "
-                              + String.join("; ", failures)
-                              + warning);
-                      load();
-                    });
-              } catch (Exception e) {
-                Platform.runLater(
-                    () ->
-                        status.setText(
-                            "Weather fetch or save failed. Check the network and database connection."));
-              }
-            })
-        .start();
+                    .filter(result -> result.reading() != null)
+                    .map(WeatherApiService.Result::reading)
+                    .toList();
+            fetched.stream()
+                .filter(result -> result.reading() == null)
+                .forEach(result -> failures.add(result.location().name() + ": " + result.error()));
+            int successes = new ReadingDAO().addAll(readings);
+            int count = successes;
+            List<String> gridWarnings = WeatherApiService.sharedGridWarnings(fetched);
+            var latestReading =
+                readings.stream()
+                    .max(java.util.Comparator.comparing(TemperatureReading::recordedAt))
+                    .orElse(null);
+            Platform.runLater(
+                () -> {
+                  if (latestReading != null) {
+                    var local = latestReading.recordedAt().atZone(HeatCalculatorService.ZONE);
+                    date.setValue(
+                        HeatCalculatorService.observationDate(latestReading.recordedAt()));
+                    slot.setValue(HeatCalculatorService.Slot.at(local.toLocalTime()));
+                  }
+                  String warning =
+                      gridWarnings.isEmpty()
+                          ? ""
+                          : " Shared model cells: " + String.join(" ", gridWarnings);
+                  notice(
+                      "Open-Meteo readings fetched: "
+                          + readings.size()
+                          + "; newly inserted: "
+                          + count
+                          + "; failures: "
+                          + (failures.isEmpty() ? "0" : String.join("; ", failures))
+                          + warning);
+                  load(false);
+                });
+          } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Unable to fetch or save Open-Meteo readings", e);
+            Platform.runLater(
+                () ->
+                    notice(
+                        "Weather fetch or save failed. Check the network and database connection."));
+          }
+        });
   }
 }

@@ -3,6 +3,8 @@ package com.uhims.ui;
 import com.uhims.dao.ReportDAO;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javafx.application.Platform;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -11,6 +13,7 @@ import javafx.scene.control.ListView;
 import javafx.scene.layout.VBox;
 
 public class ReportHistoryPane extends VBox {
+  private static final Logger LOGGER = Logger.getLogger(ReportHistoryPane.class.getName());
   private static final DateTimeFormatter GENERATED_FORMAT =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z").withZone(ZoneId.of("Asia/Kolkata"));
   private final ListView<ReportDAO.ReportRecord> list = new ListView<>();
@@ -52,23 +55,22 @@ public class ReportHistoryPane extends VBox {
 
   private void load() {
     status.setText("Loading report history…");
-    new Thread(
-            () -> {
-              try {
-                var reports = new ReportDAO().history();
-                Platform.runLater(
-                    () -> {
-                      list.getItems().setAll(reports);
-                      status.setText(reports.isEmpty() ? "No saved reports." : "");
-                    });
-              } catch (Exception exception) {
-                Platform.runLater(
-                    () ->
-                        status.setText(
-                            "Report history could not be loaded. Check the database connection."));
-              }
-            },
-            "load-report-history")
-        .start();
+    UiExecutor.execute(
+        () -> {
+          try {
+            var reports = new ReportDAO().history();
+            Platform.runLater(
+                () -> {
+                  list.getItems().setAll(reports);
+                  status.setText(reports.isEmpty() ? "No saved reports." : "");
+                });
+          } catch (Exception exception) {
+            LOGGER.log(Level.WARNING, "Unable to load report history", exception);
+            Platform.runLater(
+                () ->
+                    status.setText(
+                        "Report history could not be loaded. Check the database connection."));
+          }
+        });
   }
 }

@@ -11,10 +11,13 @@ import com.uhims.service.RecommendationEngine;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javafx.concurrent.Task;
 import javafx.scene.web.WebView;
 
 public class MapViewBridge {
+  private static final Logger LOGGER = Logger.getLogger(MapViewBridge.class.getName());
   private final WebView view;
   private final Consumer<String> status;
   private volatile String pending;
@@ -47,6 +50,7 @@ public class MapViewBridge {
             try {
               nearest = new ReadingDAO().nearestReferences();
             } catch (Exception e) {
+              LOGGER.log(Level.WARNING, "Unable to calculate nearest reference sites", e);
               warning = "Nearest-reference details are temporarily unavailable.";
             }
             JsonArray points = new JsonArray();
@@ -70,7 +74,8 @@ public class MapViewBridge {
               add(point, "uhi", result.uhi());
               if (result.priority() == null) point.add("priority", JsonNull.INSTANCE);
               else point.addProperty("priority", result.roundedPriority());
-              point.addProperty("zone", result.zone());
+              point.addProperty(
+                  "zone", location.reference() ? "Reference (baseline)" : result.zone());
               point.addProperty("reference", location.reference());
               point.addProperty("vegetation", location.vegetation());
               point.addProperty("built", location.builtUp());
@@ -96,12 +101,11 @@ public class MapViewBridge {
           if (data.warning() != null) status.accept(data.warning());
         });
     task.setOnFailed(
-        event ->
-            status.accept(
-                "Map details could not be prepared. Reload the dashboard and try again."));
-    Thread thread = new Thread(task, "map-data-task");
-    thread.setDaemon(true);
-    thread.start();
+        event -> {
+          LOGGER.log(Level.WARNING, "Unable to prepare map points", task.getException());
+          status.accept("Map details could not be prepared. Reload the dashboard and try again.");
+        });
+    UiExecutor.execute(task);
   }
 
   private static void add(JsonObject point, String key, Double value) {

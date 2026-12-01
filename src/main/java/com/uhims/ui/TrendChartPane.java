@@ -54,6 +54,7 @@ public class TrendChartPane extends VBox {
     if (selected.getValue() == null) return;
     CategoryAxis x = new CategoryAxis();
     x.getCategories().setAll("Morning", "Afternoon", "Night");
+    x.setAutoRanging(false);
     NumberAxis y = new NumberAxis();
     y.setForceZeroInRange(false);
     LineChart<String, Number> chart = new LineChart<>(x, y);
@@ -80,15 +81,13 @@ public class TrendChartPane extends VBox {
               : selectedSite.readings().stream()
                   .filter(
                       r ->
-                          r.recordedAt()
-                                  .atZone(HeatCalculatorService.ZONE)
-                                  .toLocalDate()
-                                  .equals(date)
+                          HeatCalculatorService.observationDate(r.recordedAt()).equals(date)
                               && HeatCalculatorService.Slot.at(
                                       r.recordedAt()
                                           .atZone(HeatCalculatorService.ZONE)
                                           .toLocalTime())
-                                  == period)
+                                  == period
+                              && !"Open-Meteo API".equalsIgnoreCase(r.source()))
                   .map(r -> r.temperatureC())
                   .toList();
       if (!readings.isEmpty())
@@ -102,15 +101,13 @@ public class TrendChartPane extends VBox {
                       s.readings().stream()
                           .filter(
                               r ->
-                                  r.recordedAt()
-                                          .atZone(HeatCalculatorService.ZONE)
-                                          .toLocalDate()
-                                          .equals(date)
+                                  HeatCalculatorService.observationDate(r.recordedAt()).equals(date)
                                       && HeatCalculatorService.Slot.at(
                                               r.recordedAt()
                                                   .atZone(HeatCalculatorService.ZONE)
                                                   .toLocalTime())
-                                          == period)
+                                          == period
+                                      && !"Open-Meteo API".equalsIgnoreCase(r.source()))
                           .mapToDouble(r -> r.temperatureC())
                           .average()
                           .stream()
@@ -130,8 +127,8 @@ public class TrendChartPane extends VBox {
     HBox legend =
         new HBox(
             18,
-            legendItem("Selected non-reference site", Color.web("#F9A825")),
-            legendItem("Equal-weight reference-site mean", Color.web("#EF5350")));
+            legendItem("Selected non-reference site", Color.web("#006D77")),
+            legendItem("Equal-weight reference-site mean", Color.web("#C44536")));
     chartHolder
         .getChildren()
         .addAll(
@@ -143,7 +140,7 @@ public class TrendChartPane extends VBox {
           .add(
               1,
               new Label(
-                  "No direct readings for this site and date; missing slots are left blank."));
+                  "No direct non-model readings for this site and date; modeled context is excluded and missing slots remain blank."));
   }
 
   /**
