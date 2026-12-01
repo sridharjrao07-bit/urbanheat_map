@@ -1,4 +1,4 @@
-.chart .site-series .chart-series-line { -fx-stroke: #2374AB; -fx-stroke-width: 2px; }
-.chart .site-series .chart-line-symbol { -fx-background-color: #2374AB, white; }
-.chart .reference-series .chart-series-line { -fx-stroke: #D1495B; -fx-stroke-width: 2px; }
-.chart .reference-series .chart-line-symbol { -fx-background-color: #D1495B, white; }
+.chart .site-series .chart-series-line { -fx-stroke: #006D77; -fx-stroke-width: 2px; }
+.chart .site-series .chart-line-symbol { -fx-background-color: #006D77, white; }
+.chart .reference-series .chart-series-line { -fx-stroke: #C44536; -fx-stroke-width: 2px; }
+.chart .reference-series .chart-line-symbol { -fx-background-color: #C44536, white; }

@@ -2,11 +2,14 @@ package com.uhims.ui;
 
 import com.uhims.dao.LocationDAO;
 import com.uhims.model.Location;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javafx.application.Platform;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 
 public class LocationManagerPane extends VBox {
+  private static final Logger LOGGER = Logger.getLogger(LocationManagerPane.class.getName());
   private final TableView<Location> table = new TableView<>();
   private final LocationDAO dao = new LocationDAO();
 
@@ -21,12 +24,21 @@ public class LocationManagerPane extends VBox {
           {"Code", "code"},
           {"Name", "name"},
           {"Area type", "areaType"},
+          {"Reference", "reference"},
           {"Vegetation", "vegetation"},
           {"Built-up", "builtUp"},
           {"Road", "roadCoverage"},
           {"Traffic index", "traffic"}
         }) {
       TableColumn<Location, Object> c = new TableColumn<>(def[0]);
+      c.setPrefWidth(
+          switch (def[1]) {
+            case "code" -> 90;
+            case "name" -> 200;
+            case "areaType" -> 135;
+            case "reference" -> 110;
+            default -> 92;
+          });
       c.setCellValueFactory(
           cell -> {
             Location l = cell.getValue();
@@ -35,6 +47,7 @@ public class LocationManagerPane extends VBox {
                   case "code" -> l.code();
                   case "name" -> l.name();
                   case "areaType" -> l.areaType();
+                  case "reference" -> l.reference() ? "Yes" : "No";
                   case "vegetation" -> l.vegetation();
                   case "builtUp" -> l.builtUp();
                   case "roadCoverage" -> l.roadCoverage();
@@ -44,6 +57,7 @@ public class LocationManagerPane extends VBox {
           });
       table.getColumns().add(c);
     }
+    table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
     Button reload = new Button("Reload");
     reload.setOnAction(e -> load());
     HBox actions = new HBox(8);
@@ -62,21 +76,21 @@ public class LocationManagerPane extends VBox {
   }
 
   private void load() {
-    new Thread(
-            () -> {
-              try {
-                var rows = dao.all();
-                Platform.runLater(() -> table.getItems().setAll(rows));
-              } catch (Exception e) {
-                Platform.runLater(
-                    () ->
-                        new Alert(
-                                Alert.AlertType.ERROR,
-                                "Could not load locations: " + e.getMessage())
-                            .show());
-              }
-            })
-        .start();
+    UiExecutor.execute(
+        () -> {
+          try {
+            var rows = dao.all();
+            Platform.runLater(() -> table.getItems().setAll(rows));
+          } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Unable to load locations", e);
+            Platform.runLater(
+                () ->
+                    new Alert(
+                            Alert.AlertType.ERROR,
+                            "Could not load locations. Check the application log for details.")
+                        .show());
+          }
+        });
   }
 
   private void edit(Location old) {
@@ -198,21 +212,21 @@ public class LocationManagerPane extends VBox {
     d.showAndWait()
         .ifPresent(
             l ->
-                new Thread(
-                        () -> {
-                          try {
-                            dao.save(l);
-                            load();
-                          } catch (Exception ex) {
-                            Platform.runLater(
-                                () ->
-                                    new Alert(
-                                            Alert.AlertType.ERROR,
-                                            "Save failed: " + ex.getMessage())
-                                        .show());
-                          }
-                        })
-                    .start());
+                UiExecutor.execute(
+                    () -> {
+                      try {
+                        dao.save(l);
+                        load();
+                      } catch (Exception ex) {
+                        LOGGER.log(Level.WARNING, "Unable to save location", ex);
+                        Platform.runLater(
+                            () ->
+                                new Alert(
+                                        Alert.AlertType.ERROR,
+                                        "Save failed. Check the application log for details.")
+                                    .show());
+                      }
+                    }));
   }
 
   private void delete() {
@@ -228,20 +242,20 @@ public class LocationManagerPane extends VBox {
         .filter(b -> b == ButtonType.OK)
         .ifPresent(
             b ->
-                new Thread(
-                        () -> {
-                          try {
-                            dao.delete(l.id());
-                            load();
-                          } catch (Exception ex) {
-                            Platform.runLater(
-                                () ->
-                                    new Alert(
-                                            Alert.AlertType.ERROR,
-                                            "Delete failed: " + ex.getMessage())
-                                        .show());
-                          }
-                        })
-                    .start());
+                UiExecutor.execute(
+                    () -> {
+                      try {
+                        dao.delete(l.id());
+                        load();
+                      } catch (Exception ex) {
+                        LOGGER.log(Level.WARNING, "Unable to delete location", ex);
+                        Platform.runLater(
+                            () ->
+                                new Alert(
+                                        Alert.AlertType.ERROR,
+                                        "Delete failed. Check the application log for details.")
+                                    .show());
+                      }
+                    }));
   }
 }

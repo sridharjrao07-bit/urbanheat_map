@@ -60,6 +60,7 @@ class SupportServicesTest {
     Location l = new Location(1, "A", "A", 12, 77, "Residential", false, 20, 50, 20, 60);
     double before = HeatCalculatorService.priority(4, l);
     var result = new SimulatorService().simulate(l, 4, 30, 50, 40, 50);
+    assertEquals(before, new SimulatorService().simulate(l, 4, 20, 0, 0, 60).scenarioScore());
     assertTrue(result.scenarioScore() < before);
     assertEquals(before, HeatCalculatorService.priority(4, l));
     assertThrows(

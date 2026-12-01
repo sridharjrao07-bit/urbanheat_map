@@ -73,10 +73,17 @@ public class PdfReportService {
                   + format(maxUhi(analysis.sites()))
                   + " °C"));
 
-      PdfPTable sites = new PdfPTable(6);
+      PdfPTable sites = new PdfPTable(7);
       sites.setWidthPercentage(100);
       for (String heading :
-          List.of("Site", "Temperature °C", "UHI °C", "Zone", "Priority", "Action tier")) {
+          List.of(
+              "Site",
+              "Temperature °C",
+              "UHI °C",
+              "UHI contribution",
+              "Zone",
+              "Priority",
+              "Action tier")) {
         sites.addCell(heading);
       }
       for (HeatAnalysisResult result : analysis.sites()) {
@@ -84,6 +91,10 @@ public class PdfReportService {
         sites.addCell(result.location().name());
         sites.addCell(format(result.temperatureC()));
         sites.addCell(format(result.uhi()));
+        sites.addCell(
+            result.uhi() == null
+                ? "Unavailable"
+                : format(HeatCalculatorService.uhiContribution(result.uhi())));
         sites.addCell(result.zone());
         sites.addCell(
             result.priority() == null ? "Unavailable" : Integer.toString(result.roundedPriority()));

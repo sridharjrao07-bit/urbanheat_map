@@ -2,6 +2,8 @@ package com.uhims.ui;
 
 import com.uhims.dao.UserDAO;
 import com.uhims.service.AuthService;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
@@ -13,6 +15,7 @@ import javafx.scene.layout.GridPane;
 import javafx.stage.Stage;
 
 public class LoginView {
+  private static final Logger LOGGER = Logger.getLogger(LoginView.class.getName());
   private final Stage stage;
 
   public LoginView(Stage stage) {
@@ -39,34 +42,32 @@ public class LoginView {
           login.setDisable(true);
           String enteredUsername = username.getText();
           String enteredPassword = password.getText();
-          new Thread(
-                  () -> {
-                    try {
-                      var user =
-                          new AuthService(new UserDAO())
-                              .authenticate(enteredUsername, enteredPassword);
-                      Platform.runLater(
-                          () -> {
-                            if (user.isPresent()) new DashboardView(stage, user.get()).show();
-                            else {
-                              status.setText(
-                                  "Sign-in failed. Check your credentials or wait before trying again.");
-                              password.clear();
-                              login.setDisable(false);
-                            }
-                          });
-                    } catch (Exception exception) {
-                      Platform.runLater(
-                          () -> {
-                            status.setText(
-                                "Sign-in is temporarily unavailable. Check the database connection and try again.");
-                            password.clear();
-                            login.setDisable(false);
-                          });
-                    }
-                  },
-                  "authentication-task")
-              .start();
+          UiExecutor.execute(
+              () -> {
+                try {
+                  var user =
+                      new AuthService(new UserDAO()).authenticate(enteredUsername, enteredPassword);
+                  Platform.runLater(
+                      () -> {
+                        if (user.isPresent()) new DashboardView(stage, user.get()).show();
+                        else {
+                          status.setText(
+                              "Sign-in failed. Check your credentials or wait before trying again.");
+                          password.clear();
+                          login.setDisable(false);
+                        }
+                      });
+                } catch (Exception exception) {
+                  LOGGER.log(Level.WARNING, "Unable to authenticate user", exception);
+                  Platform.runLater(
+                      () -> {
+                        status.setText(
+                            "Sign-in is temporarily unavailable. Check the database connection and try again.");
+                        password.clear();
+                        login.setDisable(false);
+                      });
+                }
+              });
         });
 
     stage.setTitle("Bengaluru Urban Heat Monitor");

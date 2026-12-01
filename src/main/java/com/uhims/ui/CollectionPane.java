@@ -11,6 +11,8 @@ import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javafx.application.Platform;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -22,6 +24,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
 public class CollectionPane extends VBox {
+  private static final Logger LOGGER = Logger.getLogger(CollectionPane.class.getName());
   private final ComboBox<Location> location = new ComboBox<>();
   private final DatePicker date = new DatePicker(LocalDate.now(HeatCalculatorService.ZONE));
   private final TextField time = new TextField("14:00");
@@ -34,6 +37,7 @@ public class CollectionPane extends VBox {
 
   public CollectionPane(boolean writable) {
     setSpacing(10);
+    DatePickerFormat.apply(date);
     location.setConverter(
         new javafx.util.StringConverter<>() {
           @Override
@@ -79,20 +83,19 @@ public class CollectionPane extends VBox {
   }
 
   private void load() {
-    new Thread(
-            () -> {
-              try {
-                var locations = new LocationDAO().all();
-                Platform.runLater(() -> location.getItems().setAll(locations));
-              } catch (Exception exception) {
-                Platform.runLater(
-                    () ->
-                        status.setText(
-                            "Locations could not be loaded. Check the database connection."));
-              }
-            },
-            "load-location-list")
-        .start();
+    UiExecutor.execute(
+        () -> {
+          try {
+            var locations = new LocationDAO().all();
+            Platform.runLater(() -> location.getItems().setAll(locations));
+          } catch (Exception exception) {
+            LOGGER.log(Level.WARNING, "Unable to load collection locations", exception);
+            Platform.runLater(
+                () ->
+                    status.setText(
+                        "Locations could not be loaded. Check the database connection."));
+          }
+        });
   }
 
   private void save() {
@@ -104,20 +107,19 @@ public class CollectionPane extends VBox {
       TemperatureReading reading =
           new TemperatureReading(
               selected.id(), value, local.atZone(HeatCalculatorService.ZONE).toInstant(), "Manual");
-      new Thread(
-              () -> {
-                try {
-                  new ReadingDAO().add(reading);
-                  Platform.runLater(() -> status.setText("Manual reading saved."));
-                } catch (Exception exception) {
-                  Platform.runLater(
-                      () ->
-                          status.setText(
-                              "Reading could not be saved. Check the database and selected date/time."));
-                }
-              },
-              "save-manual-reading")
-          .start();
+      UiExecutor.execute(
+          () -> {
+            try {
+              new ReadingDAO().add(reading);
+              Platform.runLater(() -> status.setText("Manual reading saved."));
+            } catch (Exception exception) {
+              LOGGER.log(Level.WARNING, "Unable to save manual reading", exception);
+              Platform.runLater(
+                  () ->
+                      status.setText(
+                          "Reading could not be saved. Check the database and selected date/time."));
+            }
+          });
     } catch (Exception exception) {
       status.setText("Enter a valid location, date, local time, and temperature.");
     }
@@ -129,32 +131,31 @@ public class CollectionPane extends VBox {
     var file = chooser.showOpenDialog(getScene().getWindow());
     if (file == null) return;
     status.setText("Importing rows…");
-    new Thread(
-            () -> {
-              try {
-                var locations = new LocationDAO().all();
-                var result =
-                    new CsvImportService().importFile(file.toPath(), locations, new ReadingDAO());
-                Platform.runLater(
-                    () ->
-                        status.setText(
-                            "Imported "
-                                + result.imported()
-                                + "; duplicates skipped "
-                                + result.duplicates()
-                                + "; rejected "
-                                + result.errors().size()
-                                + " "
-                                + result.errors()));
-              } catch (Exception exception) {
-                Platform.runLater(
-                    () ->
-                        status.setText(
-                            "CSV import failed. Check the file format and database connection."));
-              }
-            },
-            "import-reading-csv")
-        .start();
+    UiExecutor.execute(
+        () -> {
+          try {
+            var locations = new LocationDAO().all();
+            var result =
+                new CsvImportService().importFile(file.toPath(), locations, new ReadingDAO());
+            Platform.runLater(
+                () ->
+                    status.setText(
+                        "Imported "
+                            + result.imported()
+                            + "; duplicates skipped "
+                            + result.duplicates()
+                            + "; rejected "
+                            + result.errors().size()
+                            + " "
+                            + result.errors()));
+          } catch (Exception exception) {
+            LOGGER.log(Level.WARNING, "Unable to import CSV readings", exception);
+            Platform.runLater(
+                () ->
+                    status.setText(
+                        "CSV import failed. Check the file format and database connection."));
+          }
+        });
   }
 
   private void export() {
@@ -162,23 +163,22 @@ public class CollectionPane extends VBox {
     chooser.setInitialFileName("readings.csv");
     var file = chooser.showSaveDialog(getScene().getWindow());
     if (file == null) return;
-    new Thread(
-            () -> {
-              try (CSVWriter writer = new CSVWriter(Files.newBufferedWriter(file.toPath()))) {
-                writer.writeNext(
-                    new String[] {
-                      "location_code", "recorded_at", "temperature_c", "source", "model_grid_cell"
-                    });
-                for (String[] row : new ReadingDAO().exportRows()) writer.writeNext(row);
-                Platform.runLater(() -> status.setText("Reading CSV exported."));
-              } catch (Exception exception) {
-                Platform.runLater(
-                    () ->
-                        status.setText(
-                            "CSV export failed. Check file permissions and database connection."));
-              }
-            },
-            "export-reading-csv")
-        .start();
+    UiExecutor.execute(
+        () -> {
+          try (CSVWriter writer = new CSVWriter(Files.newBufferedWriter(file.toPath()))) {
+            writer.writeNext(
+                new String[] {
+                  "location_code", "recorded_at", "temperature_c", "source", "model_grid_cell"
+                });
+            for (String[] row : new ReadingDAO().exportRows()) writer.writeNext(row);
+            Platform.runLater(() -> status.setText("Reading CSV exported."));
+          } catch (Exception exception) {
+            LOGGER.log(Level.WARNING, "Unable to export CSV readings", exception);
+            Platform.runLater(
+                () ->
+                    status.setText(
+                        "CSV export failed. Check file permissions and database connection."));
+          }
+        });
   }
 }
