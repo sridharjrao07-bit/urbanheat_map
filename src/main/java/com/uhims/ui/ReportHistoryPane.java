@@ -1,0 +1,3 @@
+package com.uhims.ui;
+import com.uhims.dao.ReportDAO;import javafx.application.Platform;import javafx.scene.control.*;import javafx.scene.layout.*;
+public class ReportHistoryPane extends VBox {private final ListView<String> list=new ListView<>();public ReportHistoryPane(){Button reload=new Button("Reload report history");reload.setOnAction(e->load());getChildren().addAll(reload,list);load();}private void load(){new Thread(()->{try{var rows=new ReportDAO().history();Platform.runLater(()->list.getItems().setAll(rows));}catch(Exception e){Platform.runLater(()->list.getItems().setAll("Could not load report history: "+e.getMessage()));}}).start();}}
