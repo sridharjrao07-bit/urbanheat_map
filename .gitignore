@@ -1,0 +1,9 @@
+target/
+.tools/
+.m2repo/
+config.properties
+src/main/resources/config.properties
+.idea/
+*.iml
+.vscode/
+*.log
