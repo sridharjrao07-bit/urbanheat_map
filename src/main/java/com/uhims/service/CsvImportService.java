@@ -42,6 +42,7 @@ public class CsvImportService {
 
     try (CSVReader reader = new CSVReader(Files.newBufferedReader(path))) {
       String[] header = reader.readNext();
+      if (header != null && header.length > 0) header[0] = header[0].replace("\uFEFF", "");
       boolean hasSource =
           header != null
               && Arrays.equals(
@@ -65,6 +66,7 @@ public class CsvImportService {
       String[] values;
       while ((values = reader.readNext()) != null) {
         rowNumber++;
+        if (Arrays.stream(values).allMatch(value -> value == null || value.isBlank())) continue;
         try {
           ParsedRow parsed = parseRow(values, hasSource || hasGridCell, hasGridCell, byCode);
           String key = parsed.reading().locationId() + "/" + parsed.reading().recordedAt();
@@ -98,6 +100,8 @@ public class CsvImportService {
     Location location = byCode.get(values[0].trim());
     if (location == null) throw new IllegalArgumentException("Unknown location code");
     Instant recordedAt = OffsetDateTime.parse(values[1].trim()).toInstant();
+    if (recordedAt.isAfter(Instant.now()))
+      throw new IllegalArgumentException("Recorded time cannot be in the future");
     double temperature = Double.parseDouble(values[2].trim());
     if (!Double.isFinite(temperature))
       throw new IllegalArgumentException("Temperature must be finite");

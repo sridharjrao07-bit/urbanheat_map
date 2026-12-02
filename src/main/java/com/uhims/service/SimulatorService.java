@@ -10,8 +10,8 @@ public class SimulatorService {
       double pavementAdoption,
       double builtMitigation,
       double traffic) {
-    double max = l.vegetation() + l.remainingLand();
-    if (vegetation < l.vegetation() || vegetation > max)
+    double max = l.vegetation() + Math.max(0, l.remainingLand());
+    if (vegetation < l.vegetation() - 1e-9 || vegetation > max + 1e-9)
       throw new IllegalArgumentException("Vegetation increase must use available open land/water");
     for (double v : new double[] {pavementAdoption, builtMitigation, traffic})
       if (v < 0 || v > 100) throw new IllegalArgumentException("Scenario inputs must be 0–100");

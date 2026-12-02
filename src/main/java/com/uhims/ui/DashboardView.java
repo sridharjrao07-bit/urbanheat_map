@@ -27,6 +27,8 @@ public class DashboardView {
   private final Label activity = new Label();
   private List<HeatCalculatorService.Site> sites = List.of();
   private HeatCalculatorService.Analysis snapshot;
+  private LocalDate loadedDate;
+  private long loadRequestId;
   private boolean firstDataLoad = true;
   private final DatePicker date = new DatePicker(LocalDate.now(HeatCalculatorService.ZONE));
   private final ComboBox<HeatCalculatorService.Slot> slot = new ComboBox<>();
@@ -140,11 +142,27 @@ public class DashboardView {
   }
 
   private void load(boolean reportActivity) {
-    status.setText("Connecting to Supabase…");
+    if (date.getValue() == null) {
+      date.setValue(loadedDate == null ? LocalDate.now(HeatCalculatorService.ZONE) : loadedDate);
+    }
+    String analysisDateLabel =
+        loadedDate == null ? "no prior analysis" : "current values are for " + loadedDate;
+    status.setText("Loading readings for " + date.getValue() + "… " + analysisDateLabel + ".");
     if (reportActivity) notice("Loading readings…");
     boolean initializeDate = firstDataLoad;
-    firstDataLoad = false;
     LocalDate requestedDate = date.getValue();
+    long requestId = ++loadRequestId;
+    PauseTransition slowConnection = new PauseTransition(Duration.millis(1800));
+    slowConnection.setOnFinished(
+        event -> {
+          if (requestId == loadRequestId)
+            status.setText(
+                "Supabase is slow; "
+                    + (loadedDate == null
+                        ? "waiting for the first readings."
+                        : "existing analysis for " + loadedDate + " remains visible."));
+        });
+    slowConnection.play();
     UiExecutor.execute(
         () -> {
           try {
@@ -154,12 +172,16 @@ public class DashboardView {
             List<HeatCalculatorService.Site> loadedSites = dao.allSites(selectedDate);
             Platform.runLater(
                 () -> {
+                  if (requestId != loadRequestId) return;
+                  slowConnection.stop();
+                  firstDataLoad = false;
                   if (initializeDate && latest != null && !latest.equals(date.getValue())) {
                     date.setOnAction(null);
                     date.setValue(latest);
-                    date.setOnAction(e -> load(true));
+                    date.setOnAction(action -> load(true));
                   }
                   sites = loadedSites;
+                  loadedDate = selectedDate;
                   analyze();
                   if (reportActivity) notice("Reloaded readings for " + selectedDate + ".");
                 });
@@ -167,8 +189,23 @@ public class DashboardView {
             LOGGER.log(Level.WARNING, "Unable to reload dashboard readings", e);
             Platform.runLater(
                 () -> {
+                  if (requestId != loadRequestId) return;
+                  slowConnection.stop();
+                  if (loadedDate != null) {
+                    date.setOnAction(null);
+                    date.setValue(loadedDate);
+                    date.setOnAction(action -> load(true));
+                  } else {
+                    sites = List.of();
+                    snapshot = null;
+                    table.getItems().clear();
+                  }
                   status.setText(
-                      "Supabase unavailable. Check Session Pooler host, port 5432, credentials, IPv4 network access, and sslmode=require.");
+                      loadedDate == null
+                          ? "Supabase is unavailable; no offline readings are cached. Check the Session Pooler connection and try again."
+                          : "Working offline. Showing the last loaded analysis for "
+                              + loadedDate
+                              + ". Reloading and data entry require Supabase access.");
                   if (reportActivity)
                     notice("Reload failed. Check the database connection and application log.");
                 });
@@ -177,17 +214,27 @@ public class DashboardView {
   }
 
   private void analyze() {
+    if (date.getValue() == null) {
+      date.setValue(loadedDate == null ? LocalDate.now(HeatCalculatorService.ZONE) : loadedDate);
+      return;
+    }
     if (sites.isEmpty()) {
       status.setText("No database readings loaded.");
       return;
     }
     snapshot =
-        HeatCalculatorService.analyze(sites, date.getValue(), slot.getValue(), Instant.now());
+        HeatCalculatorService.analyze(
+            sites,
+            loadedDate == null ? date.getValue() : loadedDate,
+            slot.getValue(),
+            Instant.now());
     HeatAnalysisResult previouslySelected = table.getSelectionModel().getSelectedItem();
     Long previousId = previouslySelected == null ? null : previouslySelected.location().id();
     table.getItems().setAll(snapshot.sites());
     status.setText(
-        "Baseline: "
+        "Analysis for "
+            + snapshot.analyzedDate()
+            + " | Baseline: "
             + snapshot.provenance()
             + " | Coverage "
             + snapshot.coverage()
@@ -202,9 +249,9 @@ public class DashboardView {
             + (snapshot.hottest() == null ? "Unavailable" : snapshot.hottest().location().name())
             + (snapshot.spatialWarnings().isEmpty()
                 ? ""
-                : " | model-grid warning: " + String.join(" ", snapshot.spatialWarnings())));
+                : " | data-quality warning: " + String.join(" ", snapshot.spatialWarnings())));
     mapBridge.render(snapshot.sites());
-    trend.configure(sites, date.getValue());
+    trend.configure(sites, snapshot.analyzedDate());
     HeatAnalysisResult toSelect =
         previousId == null
             ? null
@@ -229,11 +276,11 @@ public class DashboardView {
   private void export() {
     if (snapshot == null) return;
     FileChooser fc = new FileChooser();
-    fc.setInitialFileName("urban-heat-" + date.getValue() + "-" + slot.getValue() + ".pdf");
+    var snap = snapshot;
+    fc.setInitialFileName("urban-heat-" + snap.analyzedDate() + "-" + slot.getValue() + ".pdf");
     var file = fc.showSaveDialog(stage);
     if (file == null) return;
-    var snap = snapshot;
-    var day = date.getValue();
+    var day = snap.analyzedDate();
     var selectedSlot = slot.getValue();
     status.setText("Writing PDF and report history…");
     UiExecutor.execute(

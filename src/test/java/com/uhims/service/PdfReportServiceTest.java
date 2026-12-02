@@ -29,7 +29,8 @@ class PdfReportServiceTest {
         HeatCalculatorService.analyze(
             sites, d, HeatCalculatorService.Slot.Afternoon, at.plusSeconds(1));
     Path pdf = temp.resolve("report.pdf");
-    new PdfReportService().export(pdf, d, HeatCalculatorService.Slot.Afternoon, snapshot);
+    new PdfReportService()
+        .export(pdf, d.plusDays(1), HeatCalculatorService.Slot.Afternoon, snapshot);
     PdfReader reader = new PdfReader(Files.readAllBytes(pdf));
     String text;
     try {
@@ -41,5 +42,35 @@ class PdfReportServiceTest {
     assertTrue(text.contains("6.00"));
     assertTrue(text.contains("Equal-weight mean of 1 monitored green reference sites"));
     assertTrue(text.contains("Coverage: 1 / 1 monitored non-reference sites"));
+    assertTrue(text.contains("Selected date: " + d + " | Slot: Afternoon"));
+  }
+
+  @Test
+  void pdfIncludesDataQualityWarningsForManualObservations() throws Exception {
+    LocalDate date = LocalDate.of(2025, 8, 15);
+    Instant at = date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    Location reference =
+        new Location(11, "R", "Park", 12, 77, "Green/Reference", true, 70, 10, 5, 20);
+    Location site = new Location(12, "C", "Market", 12, 77, "Commercial", false, 10, 60, 20, 80);
+    var analysis =
+        HeatCalculatorService.analyze(
+            List.of(
+                new HeatCalculatorService.Site(
+                    reference, List.of(new TemperatureReading(11, 30, at, "Manual"))),
+                new HeatCalculatorService.Site(
+                    site, List.of(new TemperatureReading(12, 25, at, "Manual")))),
+            date,
+            HeatCalculatorService.Slot.Afternoon,
+            at.plusSeconds(1));
+    Path pdf = temp.resolve("warning.pdf");
+    new PdfReportService().export(pdf, date, HeatCalculatorService.Slot.Afternoon, analysis);
+    PdfReader reader = new PdfReader(Files.readAllBytes(pdf));
+    String text;
+    try {
+      text = new PdfTextExtractor(reader).getTextFromPage(1);
+    } finally {
+      reader.close();
+    }
+    assertTrue(text.contains("cooler than the green reference baseline"));
   }
 }

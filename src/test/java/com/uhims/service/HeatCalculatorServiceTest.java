@@ -223,8 +223,47 @@ class HeatCalculatorServiceTest {
   }
 
   @Test
+  void staleFallbackBaselineIsUnavailableAndWarned() {
+    LocalDate date = LocalDate.of(2025, 8, 15);
+    Instant old = date.minusDays(2).atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    Instant now = date.atTime(15, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    var reference =
+        new HeatCalculatorService.Site(
+            loc(1, true, 60, 20, 10, 10), List.of(new TemperatureReading(1, 24, old, "Manual")));
+    var site =
+        new HeatCalculatorService.Site(
+            loc(2, false, 10, 60, 20, 80),
+            List.of(
+                new TemperatureReading(
+                    2,
+                    29,
+                    date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant(),
+                    "Manual")));
+    var analysis =
+        HeatCalculatorService.analyze(
+            List.of(reference, site), date, HeatCalculatorService.Slot.Afternoon, now);
+    assertNull(analysis.baseline());
+    assertNull(analysis.sites().get(1).uhi());
+    assertTrue(
+        analysis.spatialWarnings().stream().anyMatch(w -> w.contains("older than 24 hours")));
+  }
+
+  @Test
   void invalidLandUseBudgetRejected() {
     Location l = loc(1, false, 60, 30, 20, 50);
     assertThrows(IllegalArgumentException.class, l::validate);
+  }
+
+  @Test
+  void locationAllowsDecimalSplitAtOneHundredAndNormalizesCodes() {
+    Location location =
+        new Location(1, " L1 ", "Site", 12, 77, "Residential", false, 0.15, 64.15, 35.7, 60);
+    location.validate();
+    assertEquals("L1", location.code());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new Location(2, "L2", "Invalid", 12, 77, "Commercial", true, 10, 50, 20, 60)
+                .validate());
   }
 }

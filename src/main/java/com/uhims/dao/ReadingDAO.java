@@ -34,6 +34,7 @@ public class ReadingDAO implements ReadingWriter {
                                 THEN (recorded_at AT TIME ZONE 'Asia/Kolkata')::date - 1
                                 ELSE (recorded_at AT TIME ZONE 'Asia/Kolkata')::date END)
                 FROM public.temperature_readings
+                WHERE temperature_c BETWEEN -10 AND 60 AND recorded_at <= now()
                 """;
     try (Connection connection = DatabaseConnection.open();
         PreparedStatement statement = connection.prepareStatement(sql);
@@ -59,12 +60,14 @@ public class ReadingDAO implements ReadingWriter {
                        r.model_grid_cell
                 FROM public.locations l
                 LEFT JOIN public.temperature_readings r ON r.location_id = l.location_id
+                  AND r.temperature_c BETWEEN -10 AND 60 AND r.recorded_at <= now()
                   AND (r.recorded_at >= ? AND r.recorded_at < ?
                     OR (l.is_reference AND r.recorded_at = (
                       SELECT max(prior.recorded_at)
                       FROM public.temperature_readings prior
                       WHERE prior.location_id = l.location_id AND prior.recorded_at < ?
                         AND prior.source::text <> 'Open-Meteo API'
+                        AND prior.temperature_c BETWEEN -10 AND 60 AND prior.recorded_at <= now()
                     )))
                 ORDER BY l.name, r.recorded_at
                 """;
@@ -119,8 +122,12 @@ public class ReadingDAO implements ReadingWriter {
   }
 
   @Override
-  public void add(TemperatureReading reading) throws SQLException {
-    addAll(List.of(reading));
+  public int add(TemperatureReading reading) throws SQLException {
+    try (Connection connection = DatabaseConnection.open();
+        PreparedStatement statement = connection.prepareStatement(INSERT_READING)) {
+      bindReading(statement, reading);
+      return statement.executeUpdate();
+    }
   }
 
   @Override
@@ -202,6 +209,7 @@ public class ReadingDAO implements ReadingWriter {
                 SELECT l.code, r.recorded_at, r.temperature_c, r.source::text, r.model_grid_cell
                 FROM public.temperature_readings r
                 JOIN public.locations l USING (location_id)
+                WHERE r.temperature_c BETWEEN -10 AND 60 AND r.recorded_at <= now()
                 ORDER BY r.recorded_at, l.code
                 """;
     try (Connection connection = DatabaseConnection.open();

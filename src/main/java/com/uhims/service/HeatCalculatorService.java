@@ -17,6 +17,7 @@ import java.util.Map;
 
 public final class HeatCalculatorService {
   public static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
+  public static final Duration MAX_BASELINE_AGE = Duration.ofHours(24);
   private static final PriorityWeights WEIGHTS = PriorityWeights.load();
 
   private HeatCalculatorService() {}
@@ -36,6 +37,7 @@ public final class HeatCalculatorService {
   public record Site(Location location, List<TemperatureReading> readings) {}
 
   public record Analysis(
+      LocalDate analyzedDate,
       List<HeatAnalysisResult> sites,
       Double baseline,
       String provenance,
@@ -210,16 +212,20 @@ public final class HeatCalculatorService {
               .max(Comparator.comparing(candidate -> candidate.reading().recordedAt()))
               .orElse(null);
       if (latest != null) {
-        baseline = latest.reading().temperatureC();
         long age = Duration.between(latest.reading().recordedAt(), now).toHours();
-        provenance =
-            "Fallback: "
-                + latest.site().location().name()
-                + " at "
-                + latest.reading().recordedAt()
-                + " (age "
-                + age
-                + " h)";
+        if (Duration.between(latest.reading().recordedAt(), now).compareTo(MAX_BASELINE_AGE) <= 0) {
+          baseline = latest.reading().temperatureC();
+          provenance =
+              "Fallback: "
+                  + latest.site().location().name()
+                  + " at "
+                  + latest.reading().recordedAt()
+                  + " (age "
+                  + age
+                  + " h)";
+        } else {
+          provenance = "Unavailable: latest eligible reference reading is older than 24 h";
+        }
       }
     }
 
@@ -326,7 +332,11 @@ public final class HeatCalculatorService {
     if (meanUhi != null && meanUhi < 0)
       spatialWarnings.add(
           "Monitored non-reference sites average cooler than the green reference baseline; check data source and coverage before interpretation.");
+    if (provenance.startsWith("Unavailable: latest eligible reference"))
+      spatialWarnings.add(
+          "Reference fallback is older than 24 hours; baseline, UHI, and priority scores are unavailable until a fresh reference reading is recorded.");
     return new Analysis(
+        date,
         List.copyOf(results),
         baseline,
         provenance,

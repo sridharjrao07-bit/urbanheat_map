@@ -6,11 +6,12 @@ import java.util.List;
 
 @FunctionalInterface
 public interface ReadingWriter {
-  void add(TemperatureReading reading) throws SQLException;
+  int add(TemperatureReading reading) throws SQLException;
 
   /** Returns the number of rows newly inserted. Database implementations should batch this. */
   default int addAll(List<TemperatureReading> readings) throws SQLException {
-    for (TemperatureReading reading : readings) add(reading);
-    return readings.size();
+    int inserted = 0;
+    for (TemperatureReading reading : readings) inserted += add(reading);
+    return inserted;
   }
 }

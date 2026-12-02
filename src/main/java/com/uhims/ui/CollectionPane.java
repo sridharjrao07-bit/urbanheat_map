@@ -110,8 +110,13 @@ public class CollectionPane extends VBox {
       UiExecutor.execute(
           () -> {
             try {
-              new ReadingDAO().add(reading);
-              Platform.runLater(() -> status.setText("Manual reading saved."));
+              int inserted = new ReadingDAO().add(reading);
+              Platform.runLater(
+                  () ->
+                      status.setText(
+                          inserted == 0
+                              ? "A reading already exists for this site and time."
+                              : "Manual reading saved."));
             } catch (Exception exception) {
               LOGGER.log(Level.WARNING, "Unable to save manual reading", exception);
               Platform.runLater(

@@ -106,40 +106,36 @@ public class LocationManagerPane extends VBox {
       "Name",
       "Latitude",
       "Longitude",
-      "Area type",
-      "Reference?",
       "Vegetation %",
       "Built-up %",
       "Road %",
       "Traffic index"
     };
-    TextField[] f = new TextField[labels.length];
     String[] values =
         old == null
-            ? new String[] {
-              "", "", "12.97", "77.59", "Residential", "false", "20", "50", "15", "50"
-            }
+            ? new String[] {"", "", "12.97", "77.59", "20", "50", "15", "50"}
             : new String[] {
               old.code(),
               old.name(),
               "" + old.latitude(),
               "" + old.longitude(),
-              old.areaType(),
-              "" + old.reference(),
               "" + old.vegetation(),
               "" + old.builtUp(),
               "" + old.roadCoverage(),
               "" + old.traffic()
             };
-    for (int i = 0; i < f.length; i++) {
-      f[i] = new TextField(values[i]);
-      g.addRow(i, new Label(labels[i]), f[i]);
-    }
+    TextField[] f = new TextField[values.length];
+    for (int i = 0; i < f.length; i++) f[i] = new TextField(values[i]);
+    for (int i = 0; i < 4; i++) g.addRow(i, new Label(labels[i]), f[i]);
     ComboBox<String> area = new ComboBox<>();
     area.getItems()
         .setAll("Commercial", "Residential", "Industrial", "IT Corridor", "Green/Reference");
-    area.setValue(values[4]);
+    area.setValue(old == null ? "Residential" : old.areaType());
     g.addRow(4, new Label("Area type"), area);
+    CheckBox reference = new CheckBox("Green reference site");
+    reference.setSelected(old != null && old.reference());
+    g.addRow(5, new Label("Reference?"), reference);
+    for (int i = 4; i < f.length; i++) g.addRow(i + 2, new Label(labels[i]), f[i]);
     Label remain = new Label();
     Runnable rem =
         () -> {
@@ -147,15 +143,15 @@ public class LocationManagerPane extends VBox {
             remain.setText(
                 "Remaining open land/water: "
                     + (100
-                        - Double.parseDouble(f[6].getText())
-                        - Double.parseDouble(f[7].getText())
-                        - Double.parseDouble(f[8].getText()))
+                        - Double.parseDouble(f[4].getText())
+                        - Double.parseDouble(f[5].getText())
+                        - Double.parseDouble(f[6].getText()))
                     + "%");
           } catch (Exception ex) {
             remain.setText("Enter numeric land-use percentages");
           }
         };
-    for (int i = 6; i <= 8; i++) f[i].textProperty().addListener((o, a, b) -> rem.run());
+    for (int i = 4; i <= 6; i++) f[i].textProperty().addListener((o, a, b) -> rem.run());
     rem.run();
     g.add(remain, 1, 10);
     d.getDialogPane().setContent(g);
@@ -171,11 +167,11 @@ public class LocationManagerPane extends VBox {
                     Double.parseDouble(f[2].getText()),
                     Double.parseDouble(f[3].getText()),
                     area.getValue(),
-                    Boolean.parseBoolean(f[5].getText()),
+                    reference.isSelected(),
+                    Double.parseDouble(f[4].getText()),
+                    Double.parseDouble(f[5].getText()),
                     Double.parseDouble(f[6].getText()),
-                    Double.parseDouble(f[7].getText()),
-                    Double.parseDouble(f[8].getText()),
-                    Double.parseDouble(f[9].getText()));
+                    Double.parseDouble(f[7].getText()));
             l.validate();
             saveButton.setDisable(false);
           } catch (Exception ex) {
@@ -184,6 +180,7 @@ public class LocationManagerPane extends VBox {
         };
     for (TextField field : f) field.textProperty().addListener((o, a, b) -> validate.run());
     area.valueProperty().addListener((o, a, b) -> validate.run());
+    reference.selectedProperty().addListener((o, a, b) -> validate.run());
     validate.run();
     d.setResultConverter(
         b -> {
@@ -197,11 +194,11 @@ public class LocationManagerPane extends VBox {
                     Double.parseDouble(f[2].getText()),
                     Double.parseDouble(f[3].getText()),
                     area.getValue(),
-                    Boolean.parseBoolean(f[5].getText()),
+                    reference.isSelected(),
+                    Double.parseDouble(f[4].getText()),
+                    Double.parseDouble(f[5].getText()),
                     Double.parseDouble(f[6].getText()),
-                    Double.parseDouble(f[7].getText()),
-                    Double.parseDouble(f[8].getText()),
-                    Double.parseDouble(f[9].getText()));
+                    Double.parseDouble(f[7].getText()));
             l.validate();
             return l;
           } catch (Exception ex) {

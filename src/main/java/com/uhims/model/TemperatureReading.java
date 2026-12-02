@@ -1,6 +1,7 @@
 package com.uhims.model;
 
 import java.time.Instant;
+import java.util.Objects;
 
 public record TemperatureReading(
     long locationId, double temperatureC, Instant recordedAt, String source, String modelGridCell) {
@@ -10,7 +11,12 @@ public record TemperatureReading(
   }
 
   public TemperatureReading {
-    if (!Double.isFinite(temperatureC))
-      throw new IllegalArgumentException("Temperature must be finite");
+    if (!Double.isFinite(temperatureC) || temperatureC < -10 || temperatureC > 60)
+      throw new IllegalArgumentException("Temperature must be between -10 and 60 °C");
+    Objects.requireNonNull(recordedAt, "Recorded time is required");
+    if (recordedAt.isAfter(Instant.now()))
+      throw new IllegalArgumentException("Recorded time cannot be in the future");
+    if (source == null || source.isBlank())
+      throw new IllegalArgumentException("Reading source is required");
   }
 }

@@ -28,6 +28,20 @@ class PrioritySensitivityServiceTest {
     assertTrue(ranges.stream().allMatch(range -> range.worstRank() >= range.baseRank()));
   }
 
+  @Test
+  void duplicateSiteNamesKeepDistinctSensitivityRanksById() {
+    Location first = location(7, "Main Road", 10, 60, 20, 80);
+    Location second = location(8, "Main Road", 30, 40, 10, 50);
+    var ranges =
+        new PrioritySensitivityService().analyze(List.of(result(first, 4.0), result(second, 2.0)));
+    assertEquals(
+        List.of(7L, 8L),
+        ranges.stream().map(PrioritySensitivityService.RankRange::locationId).toList());
+    assertEquals(
+        List.of(1, 2),
+        ranges.stream().map(PrioritySensitivityService.RankRange::baseRank).toList());
+  }
+
   private HeatAnalysisResult result(Location location, double uhi) {
     return new HeatAnalysisResult(
         location,
