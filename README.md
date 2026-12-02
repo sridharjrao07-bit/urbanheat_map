@@ -40,7 +40,7 @@ Use the project's **Session Pooler** connection string on port **5432**, which i
 
 Run `schema.sql`, then `seed.sql`, in the Supabase SQL Editor. PostGIS is installed in the `extensions` schema when available; the schema script adds that schema to its search path so an existing PostGIS installation in `public` also works. The ten sites and 30 example observations on 2025-08-15 are illustrative, not field observations. Re-running seed.sql does not duplicate locations or sample readings.
 
-Existing Supabase projects need migrations 001–003 before running the updated app. First inspect duplicate timestamps:
+Existing Supabase projects need migrations 001–004 before running the updated app. First inspect duplicate timestamps:
 
 ```sql
 SELECT location_id, recorded_at, count(*)
@@ -49,7 +49,7 @@ GROUP BY location_id, recorded_at
 HAVING count(*) > 1;
 ```
 
-Resolve returned duplicate groups from their source records, then run `migration_001_reading_dedup.sql`, `migration_002_model_grid_cell.sql`, and `migration_003_integrity_and_rls.sql` in the SQL Editor. Migration 001 refuses to discard observations and creates the uniqueness guarantee used by inserts. Migration 003 rejects new invalid readings and enables RLS without Data API policies. Review and correct legacy out-of-range rows separately. A fresh installation can run `schema.sql` and `seed.sql` directly.
+Resolve returned duplicate groups from their source records, then run `migration_001_reading_dedup.sql`, `migration_002_model_grid_cell.sql`, and `migration_003_integrity_and_rls.sql` in the SQL Editor. Migration 001 refuses to discard observations and creates the uniqueness guarantee used by inserts. Migration 003 rejects new invalid readings and enables RLS. Review and correct legacy out-of-range rows separately.
 
 Provision a first admin from a trusted local Java environment that has the jBCrypt dependency. Generate a BCrypt hash (never use a shipped default password) with `BCrypt.hashpw(password, BCrypt.gensalt(12))`, then insert it in the SQL Editor:
 
@@ -63,7 +63,7 @@ VALUES ('your-admin-name','PASTE_A_FRESH_BCRYPT_HASH_HERE','admin');
 Use a dedicated database role for the workstation, grant only the required rights, and avoid using the Supabase owner role for daily access. For example, run a variant of this in the SQL Editor, replacing the password before use and keeping it private:
 
 ```sql
-CREATE ROLE uhims_app LOGIN BYPASSRLS PASSWORD 'use-a-unique-secret-here';
+CREATE ROLE uhims_app LOGIN PASSWORD 'use-a-unique-secret-here';
 GRANT CONNECT ON DATABASE postgres TO uhims_app;
 GRANT USAGE ON SCHEMA public, extensions TO uhims_app;
 GRANT SELECT ON public.users TO uhims_app;
@@ -73,7 +73,7 @@ GRANT USAGE, SELECT ON SEQUENCE public.locations_location_id_seq,
   public.temperature_readings_reading_id_seq, public.analysis_reports_report_id_seq TO uhims_app;
 ```
 
-Keep SQL Editor/admin credentials separate from the application role. Because PostgreSQL RLS also applies to direct JDBC roles, the direct desktop role needs `BYPASSRLS` plus only the explicit table grants above; without that, no-policy RLS correctly denies the desktop app as well as the Data API. `BYPASSRLS` is a trust boundary: it lets this trusted desktop service read all rows, while the grants still limit which tables it can read or write. Never expose this role or its credentials to a public client.
+Keep SQL Editor/admin credentials separate from the application role. Because PostgreSQL RLS also applies to direct JDBC roles, run `migration_004_desktop_role_policies.sql` after replacing its placeholder with the exact `SUPABASE_DB_USER` role. It grants that trusted role policies only on the tables and operations the app uses; the SQL grants above remain the upper bound. No Data API policies are created. Never expose this role or its credentials to a public client. A fresh installation can run `schema.sql` and `seed.sql`, create the role and grants above, then run migration 004.
 
 For campus networks, test outbound TCP port 5432 to the Session Pooler host in PowerShell with `Test-NetConnection -ComputerName <session-pooler-host> -Port 5432`; `TcpTestSucceeded` should be `True`. If blocked, ask campus IT whether the pooler host and port may be allowed; VPN workarounds are network-policy dependent. Verify that the Supabase project is active before the demo. As of 2026-12-01, Supabase says Free projects with too little database activity over roughly a week may be paused; the activity threshold is not a guarantee. An authorized owner can restore a paused project from the dashboard, after which database connection availability can take time. Check the [current pausing guide](https://supabase.com/docs/guides/platform/free-project-pausing) and [pricing page](https://supabase.com/pricing) close to the demo; policy and limits can change and uptime is not guaranteed.
 
@@ -85,7 +85,7 @@ CSV import accepts `location_code,recorded_at,temperature_c`, an optional fourth
 
 Open-Meteo requests current `temperature_2m` for the stored coordinates in one multi-location request without an API key. It is modeled near-surface air temperature, not a field sensor reading. These values are excluded from the reference baseline, site UHI, and priority score. When direct observations are absent, a separately labeled chart can show modeled temperatures as context. The returned grid-center coordinate is retained with each reading. The app checks all monitored sites for shared grid cells; it reports affected sites in the dashboard and PDF, and keeps grid provenance on CSV export. Older model readings without grid metadata are checked for repeated temperatures across three or more sites. A negative measured mean UHI also triggers a source and coverage warning. Open-Meteo availability and tile coverage vary. A point table remains available if map tiles are incomplete. Supabase remains required for application data.
 
-Run `migration_003_integrity_and_rls.sql` on an existing project after reviewing legacy rows. It adds temperature and location consistency constraints for new or changed rows, rejects future readings, and enables row-level security on all application tables without adding Data API policies. Verify Supabase Data API access is restricted as intended in the project settings. The desktop app's direct database connection uses the configured database role; do not use the public anon key as that role.
+Run migrations 003 and 004 on an existing project after reviewing legacy rows. Migration 003 adds temperature and location consistency constraints for new or changed rows, rejects future readings, and enables row-level security on all application tables. Migration 004 grants policies to only the configured desktop database role; it does not add Data API policies. Verify Supabase Data API access is restricted as intended in the project settings. The desktop app's direct database connection uses the configured database role; do not use the public anon key as that role.
 
 For a rehearsal, run the schema and seed scripts, sign in with your provisioned admin, open **Collect readings**, import `src/main/resources/data/sample-readings.csv`, and analyze 2025-08-15 Afternoon. Then try the map, trend, scenario, and PDF/history flows. The sample CSV supplies example readings; it does not make the application database offline-capable.
 
