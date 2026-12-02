@@ -42,5 +42,39 @@ jobs:
           PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -f seed.sql
           PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -f migration_003_integrity_and_rls.sql
           PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -c "INSERT INTO public.users(username,password_hash,role) VALUES ('ci-admin','test-only-hash','admin')"
+          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -c "CREATE ROLE uhims_app_test NOLOGIN; CREATE ROLE uhims_denied_test NOLOGIN; GRANT USAGE ON SCHEMA public, extensions TO uhims_app_test; GRANT SELECT ON public.users TO uhims_app_test; GRANT SELECT, INSERT, UPDATE, DELETE ON public.locations TO uhims_app_test; GRANT SELECT, INSERT ON public.temperature_readings, public.analysis_reports TO uhims_app_test; GRANT USAGE, SELECT ON SEQUENCE public.locations_location_id_seq, public.temperature_readings_reading_id_seq, public.analysis_reports_report_id_seq TO uhims_app_test; GRANT USAGE ON SCHEMA public TO uhims_denied_test; GRANT SELECT ON public.locations TO uhims_denied_test"
+          sed 's/REPLACE_WITH_SUPABASE_DB_USER/uhims_app_test/g' migration_004_desktop_role_policies.sql > /tmp/migration_004_ci.sql
+          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -f /tmp/migration_004_ci.sql
+      - name: Verify table-scoped RLS policies
+        run: |
+          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE uhims_app_test;
+          DO $body$
+          BEGIN
+            IF (SELECT count(*) FROM public.locations) <> 10 THEN
+              RAISE EXCEPTION 'Desktop role did not see the seeded locations';
+            END IF;
+          END
+          $body$;
+          RESET ROLE;
+          SET ROLE uhims_denied_test;
+          DO $body$
+          BEGIN
+            IF (SELECT count(*) FROM public.locations) <> 0 THEN
+              RAISE EXCEPTION 'Untrusted role unexpectedly saw locations';
+            END IF;
+          END
+          $body$;
+          RESET ROLE;
+          SQL
+          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          SET ROLE uhims_app_test;
+          INSERT INTO public.temperature_readings(location_id,temperature_c,recorded_at,time_slot,source)
+          SELECT location_id,25,now(),'Afternoon','Manual' FROM public.locations WHERE is_reference LIMIT 1;
+          INSERT INTO public.analysis_reports(selected_date,selected_slot,baseline_provenance,site_coverage)
+          VALUES (CURRENT_DATE,'Afternoon','policy check','0/0');
+          ROLLBACK;
+          SQL
       - name: Check formatting and run tests
         run: mvn -B spotless:check test -Duhims.supabase.integration=true -Duhims.integration.write=true
