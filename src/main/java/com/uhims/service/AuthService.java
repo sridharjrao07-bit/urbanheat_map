@@ -35,7 +35,7 @@ public class AuthService {
       boolean valid =
           account
               .filter(user -> "admin".equals(user.role()) || "analyst".equals(user.role()))
-              .filter(user -> BCrypt.checkpw(password == null ? "" : password, user.passwordHash()))
+              .filter(user -> checkPassword(password, user.passwordHash()))
               .isPresent();
       if (valid) {
         attempts.remove(key, state);
@@ -44,6 +44,13 @@ public class AuthService {
       if (++state.failures >= MAX_FAILURES) state.blockedUntil = now + LOCK_MILLIS;
       return Optional.empty();
     }
+  }
+
+  private boolean checkPassword(String password, String hash) {
+    if (hash == null || hash.length() < 4) return false;
+    String normalized =
+        hash.startsWith("$2b$") || hash.startsWith("$2y$") ? "$2a$" + hash.substring(4) : hash;
+    return BCrypt.checkpw(password == null ? "" : password, normalized);
   }
 
   private static final class Attempts {

@@ -67,7 +67,7 @@
       }
       useTiles(osmUrl);
 
-      const markers = L.layerGroup().addTo(map);
+      const markers = L.featureGroup().addTo(map);
       const colors = {
         'Low': '#2ecc71', 'Moderate': '#f1c40f', 'High': '#e67e22',
         'Very High': '#e74c3c', 'Reference (baseline)': '#2675db'

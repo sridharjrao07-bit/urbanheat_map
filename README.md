@@ -40,7 +40,7 @@ Use the project's **Session Pooler** connection string on port **5432**, which i
 
 Run `schema.sql`, then `seed.sql`, in the Supabase SQL Editor. PostGIS is installed in the `extensions` schema when available; the schema script adds that schema to its search path so an existing PostGIS installation in `public` also works. The ten sites and 30 example observations on 2025-08-15 are illustrative, not field observations. Re-running seed.sql does not duplicate locations or sample readings.
 
-Existing Supabase projects need the migrations before running the updated app. First inspect duplicate timestamps:
+Existing Supabase projects need migrations 001–003 before running the updated app. First inspect duplicate timestamps:
 
 ```sql
 SELECT location_id, recorded_at, count(*)
@@ -49,9 +49,11 @@ GROUP BY location_id, recorded_at
 HAVING count(*) > 1;
 ```
 
-Resolve returned duplicate groups from their source records, then run `migration_001_reading_dedup.sql` and `migration_002_model_grid_cell.sql` in the SQL Editor. Migration 001 refuses to discard observations and creates the uniqueness guarantee used by inserts. A fresh installation can run `schema.sql` and `seed.sql` directly.
+Resolve returned duplicate groups from their source records, then run `migration_001_reading_dedup.sql`, `migration_002_model_grid_cell.sql`, and `migration_003_integrity_and_rls.sql` in the SQL Editor. Migration 001 refuses to discard observations and creates the uniqueness guarantee used by inserts. Migration 003 rejects new invalid readings and enables RLS without Data API policies. Review and correct legacy out-of-range rows separately. A fresh installation can run `schema.sql` and `seed.sql` directly.
 
 Provision a first admin from a trusted local Java environment that has the jBCrypt dependency. Generate a BCrypt hash (never use a shipped default password) with `BCrypt.hashpw(password, BCrypt.gensalt(12))`, then insert it in the SQL Editor:
+
+The login accepts standard `$2a$`, `$2b$`, and `$2y$` BCrypt prefixes.
 
 ```sql
 INSERT INTO public.users(username,password_hash,role)
@@ -61,7 +63,7 @@ VALUES ('your-admin-name','PASTE_A_FRESH_BCRYPT_HASH_HERE','admin');
 Use a dedicated database role for the workstation, grant only the required rights, and avoid using the Supabase owner role for daily access. For example, run a variant of this in the SQL Editor, replacing the password before use and keeping it private:
 
 ```sql
-CREATE ROLE uhims_app LOGIN PASSWORD 'use-a-unique-secret-here';
+CREATE ROLE uhims_app LOGIN BYPASSRLS PASSWORD 'use-a-unique-secret-here';
 GRANT CONNECT ON DATABASE postgres TO uhims_app;
 GRANT USAGE ON SCHEMA public, extensions TO uhims_app;
 GRANT SELECT ON public.users TO uhims_app;
@@ -71,17 +73,19 @@ GRANT USAGE, SELECT ON SEQUENCE public.locations_location_id_seq,
   public.temperature_readings_reading_id_seq, public.analysis_reports_report_id_seq TO uhims_app;
 ```
 
-Keep SQL Editor/admin credentials separate from the application role.
+Keep SQL Editor/admin credentials separate from the application role. Because PostgreSQL RLS also applies to direct JDBC roles, the direct desktop role needs `BYPASSRLS` plus only the explicit table grants above; without that, no-policy RLS correctly denies the desktop app as well as the Data API. `BYPASSRLS` is a trust boundary: it lets this trusted desktop service read all rows, while the grants still limit which tables it can read or write. Never expose this role or its credentials to a public client.
 
 For campus networks, test outbound TCP port 5432 to the Session Pooler host in PowerShell with `Test-NetConnection -ComputerName <session-pooler-host> -Port 5432`; `TcpTestSucceeded` should be `True`. If blocked, ask campus IT whether the pooler host and port may be allowed; VPN workarounds are network-policy dependent. Verify that the Supabase project is active before the demo. As of 2026-12-01, Supabase says Free projects with too little database activity over roughly a week may be paused; the activity threshold is not a guarantee. An authorized owner can restore a paused project from the dashboard, after which database connection availability can take time. Check the [current pausing guide](https://supabase.com/docs/guides/platform/free-project-pausing) and [pricing page](https://supabase.com/pricing) close to the demo; policy and limits can change and uptime is not guaranteed.
 
 ## Collect and analyze
 
-The app uses Asia/Kolkata calendar dates. Morning is 06:00–11:59, Afternoon 12:00–17:59, Night 18:00–05:59. Post-midnight readings are grouped with the night that began on the previous evening. The query loads only the selected day/night window and the latest prior reading for each green reference site. An observed baseline averages readings within each reference site, then gives each reference site equal weight. The fallback baseline uses one latest eligible reference observation and its age is included in the report; it never uses a future reading. When no eligible baseline exists, UHI and priority are unavailable.
+The app uses Asia/Kolkata calendar dates. Morning is 06:00–11:59, Afternoon 12:00–17:59, Night 18:00–05:59. Post-midnight readings are grouped with the night that began on the previous evening. The query loads only the selected day/night window and the latest prior reading for each green reference site. An observed baseline averages readings within each reference site, then gives each reference site equal weight. A fallback may use one reference observation no older than 24 hours; older observations are flagged and the baseline, UHI, and priority remain unavailable. Analysis snapshots retain their date for matching dashboard values, PDF labels, and report metadata.
 
-CSV import accepts `location_code,recorded_at,temperature_c`, an optional fourth `source` column, and the five-column export including `model_grid_cell`. Timestamps must be ISO-8601 instants with an explicit UTC offset, for example `2025-08-15T08:00:00+05:30`. Duplicate location/timestamp pairs within an import file are skipped after the first occurrence. Inserts are batched and the database unique index safely skips duplicates already stored or inserted concurrently. Invalid rows are returned with their row number and reason. CSV is an alternative weather input, not an offline replacement for Supabase. Exported files keep original provenance, including Open-Meteo grid center, and can be imported again.
+CSV import accepts `location_code,recorded_at,temperature_c`, an optional fourth `source` column, and the five-column export including `model_grid_cell`. Timestamps must be ISO-8601 instants with an explicit UTC offset, for example `2025-08-15T08:00:00+05:30`. Excel UTF-8 BOMs and trailing blank rows are handled; temperatures must be between −10 and 60 °C and future timestamps are rejected. Duplicate location/timestamp pairs within an import file are skipped after the first occurrence. Inserts are batched and the database unique index safely skips duplicates already stored or inserted concurrently. Invalid rows are returned with their row number and reason. CSV is an alternative weather input, not an offline replacement for Supabase. Exported files keep original provenance, including Open-Meteo grid center, and can be imported again.
 
 Open-Meteo requests current `temperature_2m` for the stored coordinates in one multi-location request without an API key. It is modeled near-surface air temperature, not a field sensor reading. These values are excluded from the reference baseline, site UHI, and priority score. When direct observations are absent, a separately labeled chart can show modeled temperatures as context. The returned grid-center coordinate is retained with each reading. The app checks all monitored sites for shared grid cells; it reports affected sites in the dashboard and PDF, and keeps grid provenance on CSV export. Older model readings without grid metadata are checked for repeated temperatures across three or more sites. A negative measured mean UHI also triggers a source and coverage warning. Open-Meteo availability and tile coverage vary. A point table remains available if map tiles are incomplete. Supabase remains required for application data.
+
+Run `migration_003_integrity_and_rls.sql` on an existing project after reviewing legacy rows. It adds temperature and location consistency constraints for new or changed rows, rejects future readings, and enables row-level security on all application tables without adding Data API policies. Verify Supabase Data API access is restricted as intended in the project settings. The desktop app's direct database connection uses the configured database role; do not use the public anon key as that role.
 
 For a rehearsal, run the schema and seed scripts, sign in with your provisioned admin, open **Collect readings**, import `src/main/resources/data/sample-readings.csv`, and analyze 2025-08-15 Afternoon. Then try the map, trend, scenario, and PDF/history flows. The sample CSV supplies example readings; it does not make the application database offline-capable.
 

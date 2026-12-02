@@ -29,4 +29,22 @@ class AuthServiceTest {
     }
     assertTrue(auth.authenticate("reader", "correct horse").isEmpty());
   }
+
+  @Test
+  void acceptsPythonAndNodeBcryptPrefixes() throws Exception {
+    String hash = BCrypt.hashpw("shared password", BCrypt.gensalt(4));
+    for (String prefix : new String[] {"$2b$", "$2y$"}) {
+      String compatibleHash = prefix + hash.substring(4);
+      User admin = new User(5, "admin", "admin", compatibleHash);
+      AuthService auth =
+          new AuthService(
+              new UserDAO() {
+                @Override
+                public Optional<User> find(String username) {
+                  return Optional.of(admin);
+                }
+              });
+      assertTrue(auth.authenticate("admin", "shared password").isPresent());
+    }
+  }
 }

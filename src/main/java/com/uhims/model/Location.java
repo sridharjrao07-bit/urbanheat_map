@@ -12,6 +12,13 @@ public record Location(
     double builtUp,
     double roadCoverage,
     double traffic) {
+  private static final double PERCENT_TOLERANCE = 1e-9;
+
+  public Location {
+    if (code != null) code = code.strip();
+    if (name != null) name = name.strip();
+  }
+
   public double remainingLand() {
     return 100 - vegetation - builtUp - roadCoverage;
   }
@@ -42,8 +49,11 @@ public record Location(
         || builtUp > 100
         || roadCoverage > 100
         || traffic > 100
-        || vegetation + builtUp + roadCoverage > 100)
+        || vegetation + builtUp + roadCoverage > 100 + PERCENT_TOLERANCE)
       throw new IllegalArgumentException(
           "Land-use percentages must be 0–100 and total at most 100; traffic index is an independent 0–100 value");
+    if (reference != "Green/Reference".equals(areaType))
+      throw new IllegalArgumentException(
+          "Reference sites must use Green/Reference area type, and only green sites may be references");
   }
 }

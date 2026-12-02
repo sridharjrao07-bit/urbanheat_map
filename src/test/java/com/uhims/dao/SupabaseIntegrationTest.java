@@ -4,13 +4,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.uhims.config.DatabaseConnection;
+import com.uhims.model.TemperatureReading;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
-/** Read-only smoke check. Enable with -Duhims.supabase.integration=true. */
+/** Supabase/PostGIS integration checks. Writes are separately opt-in. */
 class SupabaseIntegrationTest {
   @Test
   void schemaSeedAdminAndSpatialLookupAreAvailable() throws Exception {
@@ -42,6 +44,67 @@ class SupabaseIntegrationTest {
         nearest.isPresent(),
         "A seeded non-reference site should have a monitored green reference nearby");
     assertTrue(nearest.get().distanceKm() > 0);
+  }
+
+  @Test
+  void duplicateReadingInsertReportsZeroRowsOnSecondAttempt() throws Exception {
+    assumeTrue(
+        Boolean.getBoolean("uhims.integration.write"), "Write integration checks are opt-in");
+    ReadingDAO dao = new ReadingDAO();
+    var reference =
+        new LocationDAO()
+            .all().stream().filter(location -> location.reference()).findFirst().orElseThrow();
+    Instant recordedAt = Instant.now().minusSeconds(10);
+    TemperatureReading reading = new TemperatureReading(reference.id(), 25.0, recordedAt, "Manual");
+    try {
+      assertEquals(1, dao.add(reading));
+      assertEquals(0, dao.add(reading));
+    } finally {
+      try (var connection = DatabaseConnection.open();
+          var statement =
+              connection.prepareStatement(
+                  "DELETE FROM public.temperature_readings WHERE location_id=? AND recorded_at=?")) {
+        statement.setLong(1, reference.id());
+        statement.setTimestamp(2, java.sql.Timestamp.from(recordedAt));
+        statement.executeUpdate();
+      }
+    }
+  }
+
+  @Test
+  void databaseEnforcesRowSecurityAndReadingIntegrityBackstops() throws Exception {
+    assumeTrue(
+        Boolean.getBoolean("uhims.supabase.integration"),
+        "Set -Duhims.supabase.integration=true to run against a configured project");
+    try (var connection = DatabaseConnection.open()) {
+      assertEquals(
+          4,
+          count(
+              connection,
+              "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+                  + "WHERE n.nspname='public' AND c.relname IN "
+                  + "('users','locations','temperature_readings','analysis_reports') "
+                  + "AND c.relrowsecurity"));
+      var location =
+          new LocationDAO()
+              .all().stream().filter(value -> value.reference()).findFirst().orElseThrow();
+      try (var statement =
+          connection.prepareStatement(
+              "INSERT INTO public.temperature_readings(location_id,temperature_c,recorded_at,time_slot,source) "
+                  + "VALUES (?, ?, now(), 'Afternoon', 'Manual')")) {
+        statement.setLong(1, location.id());
+        statement.setDouble(2, -500);
+        assertThrows(java.sql.SQLException.class, statement::executeUpdate);
+      }
+      try (var statement =
+          connection.prepareStatement(
+              "INSERT INTO public.temperature_readings(location_id,temperature_c,recorded_at,time_slot,source) "
+                  + "VALUES (?, 25, ?, 'Afternoon', 'Manual')")) {
+        statement.setLong(1, location.id());
+        statement.setTimestamp(2, java.sql.Timestamp.from(Instant.now().plusSeconds(3600)));
+        assertThrows(java.sql.SQLException.class, statement::executeUpdate);
+      }
+    }
   }
 
   private long count(java.sql.Connection c, String sql) throws Exception {

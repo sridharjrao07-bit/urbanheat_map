@@ -25,12 +25,58 @@ class SupportServicesTest {
         "location_code,recorded_at,temperature_c\nA,2025-08-15T08:00:00+05:30,26.0\nA,2025-08-15T02:30:00Z,30.0\nUNKNOWN,2025-08-15T08:00:00+05:30,25.0\nA,not-a-timestamp,20.0\n");
     Location l = new Location(1, "A", "Site", 12, 77, "Residential", false, 20, 50, 15, 60);
     List<TemperatureReading> saved = new ArrayList<>();
-    var result = new CsvImportService().importFile(csv, List.of(l), saved::add);
+    var result =
+        new CsvImportService()
+            .importFile(
+                csv,
+                List.of(l),
+                reading -> {
+                  saved.add(reading);
+                  return 1;
+                });
     assertEquals(1, result.imported());
     assertEquals(1, result.duplicates());
     assertEquals(2, result.errors().size());
     assertEquals(1, saved.size());
     assertEquals(26.0, saved.get(0).temperatureC());
+  }
+
+  @Test
+  void csvImportHandlesExcelBomAndTrailingBlankRows(@TempDir Path tmp) throws Exception {
+    Path csv = tmp.resolve("excel.csv");
+    Files.writeString(
+        csv,
+        "\uFEFFlocation_code,recorded_at,temperature_c\r\n"
+            + "A,2025-08-15T08:00:00+05:30,26.0\r\n"
+            + ",,\r\n");
+    Location location = new Location(1, "A", "Site", 12, 77, "Residential", false, 20, 50, 15, 60);
+    List<TemperatureReading> saved = new ArrayList<>();
+    var result =
+        new CsvImportService()
+            .importFile(
+                csv,
+                List.of(location),
+                reading -> {
+                  saved.add(reading);
+                  return 1;
+                });
+    assertEquals(1, result.imported());
+    assertTrue(result.errors().isEmpty());
+    assertEquals(1, saved.size());
+  }
+
+  @Test
+  void csvImportRejectsFutureAndOutOfRangeReadings(@TempDir Path tmp) throws Exception {
+    Path csv = tmp.resolve("invalid.csv");
+    Files.writeString(
+        csv,
+        "location_code,recorded_at,temperature_c\n"
+            + "A,2099-08-15T08:00:00+05:30,26.0\n"
+            + "A,2025-08-15T08:00:00+05:30,-500\n");
+    Location location = new Location(1, "A", "Site", 12, 77, "Residential", false, 20, 50, 15, 60);
+    var result = new CsvImportService().importFile(csv, List.of(location), readings -> 0);
+    assertEquals(0, result.imported());
+    assertEquals(2, result.errors().size());
   }
 
   @Test
@@ -65,5 +111,13 @@ class SupportServicesTest {
     assertEquals(before, HeatCalculatorService.priority(4, l));
     assertThrows(
         IllegalArgumentException.class, () -> new SimulatorService().simulate(l, 4, 70, 0, 0, 60));
+  }
+
+  @Test
+  void simulatorAcceptsFloatingPointLandUseBoundary() {
+    Location location =
+        new Location(1, "A", "A", 12, 77, "Residential", false, 0.15, 64.15, 35.7, 60);
+    location.validate();
+    assertDoesNotThrow(() -> new SimulatorService().simulate(location, 4, 0.15, 0, 0, 60));
   }
 }

@@ -9,6 +9,24 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: uhims
+          POSTGRES_USER: uhims
+          POSTGRES_PASSWORD: uhims
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U uhims -d uhims"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SUPABASE_DB_URL: jdbc:postgresql://localhost:5432/uhims?sslmode=disable
+      SUPABASE_DB_USER: uhims
+      SUPABASE_DB_PASSWORD: uhims
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -16,5 +34,13 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Initialize isolated PostGIS database
+        run: |
+          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -f schema.sql
+          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -f seed.sql
+          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -f migration_003_integrity_and_rls.sql
+          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -c "INSERT INTO public.users(username,password_hash,role) VALUES ('ci-admin','test-only-hash','admin')"
       - name: Check formatting and run tests
-        run: mvn -B spotless:check test
+        run: mvn -B spotless:check test -Duhims.supabase.integration=true -Duhims.integration.write=true

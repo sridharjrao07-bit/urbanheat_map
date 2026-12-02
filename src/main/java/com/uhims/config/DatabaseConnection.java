@@ -61,8 +61,8 @@ public final class DatabaseConnection {
     config.setConnectionInitSql("SET search_path TO public, extensions");
     config.setMaximumPoolSize(3);
     config.setMinimumIdle(1);
-    config.setConnectionTimeout(10_000);
-    config.setValidationTimeout(5_000);
+    config.setConnectionTimeout(3_000);
+    config.setValidationTimeout(2_000);
     config.setMaxLifetime(1_500_000);
     config.setKeepaliveTime(60_000);
     config.setInitializationFailTimeout(-1);

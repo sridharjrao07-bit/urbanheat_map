@@ -32,7 +32,12 @@ public class PdfReportService {
               "Urban Heat Association Screening — Bengaluru",
               FontFactory.getFont(FontFactory.HELVETICA_BOLD, 17)));
       document.add(
-          new Paragraph("Selected date: " + date + " | Slot: " + slot + " (Asia/Kolkata)"));
+          new Paragraph(
+              "Selected date: "
+                  + analysis.analyzedDate()
+                  + " | Slot: "
+                  + slot
+                  + " (Asia/Kolkata)"));
       document.add(
           new Paragraph(
               "Illustrative project thresholds. Point-based monitored readings; not a continuous heat surface or citywide estimate."));
@@ -61,8 +66,8 @@ public class PdfReportService {
         document.add(
             new Paragraph(
                 "Open-Meteo values are gridded model estimates, not field observations. Sites returned at the same model grid center share a modeled input; their temperature difference does not resolve site-scale UHI."));
-        for (String warning : analysis.spatialWarnings()) document.add(new Paragraph(warning));
       }
+      for (String warning : analysis.spatialWarnings()) document.add(new Paragraph(warning));
       document.add(
           new Paragraph(
               "Mean across monitored non-reference sites: "

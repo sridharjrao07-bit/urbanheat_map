@@ -17,6 +17,7 @@ import javafx.stage.Stage;
 public class LoginView {
   private static final Logger LOGGER = Logger.getLogger(LoginView.class.getName());
   private final Stage stage;
+  private final AuthService authService = new AuthService(new UserDAO());
 
   public LoginView(Stage stage) {
     this.stage = stage;
@@ -26,6 +27,7 @@ public class LoginView {
     TextField username = new TextField();
     PasswordField password = new PasswordField();
     Button login = new Button("Sign in");
+    login.setDefaultButton(true);
     Label status = new Label("Sign in to continue");
     GridPane grid = new GridPane();
     grid.setPadding(new Insets(28));
@@ -45,8 +47,7 @@ public class LoginView {
           UiExecutor.execute(
               () -> {
                 try {
-                  var user =
-                      new AuthService(new UserDAO()).authenticate(enteredUsername, enteredPassword);
+                  var user = authService.authenticate(enteredUsername, enteredPassword);
                   Platform.runLater(
                       () -> {
                         if (user.isPresent()) new DashboardView(stage, user.get()).show();
