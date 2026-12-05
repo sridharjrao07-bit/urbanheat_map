@@ -36,11 +36,35 @@ mvn javafx:run
 
 The first authenticated user must already exist in Supabase. The JavaFX login is suitable only for a trusted workstation. Someone controlling that workstation can inspect the program and database credentials; it is not a security boundary.
 
+## Local PostGIS development
+
+Copy `.env.example` to `.env`, replace the local owner/app password placeholders with separate unique values, and make the app password match in `SUPABASE_DB_PASSWORD`:
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d
+docker compose ps
+```
+
+Compose starts PostGIS, applies Flyway migrations, then loads the explicitly illustrative `seed.sql`. For an empty local admin account, run the interactive command from a terminal; it prompts for a username and a 12+ character password twice, hashes it with BCrypt, and has no built-in password:
+
+```powershell
+mvn -B javafx:run "-Djavafx.args=--create-admin"
+```
+
+Then start the desktop app with `mvn javafx:run`. The `.env` database URL uses `sslmode=disable` for localhost only. Do not reuse local development credentials on Supabase or a public server.
+
 ## Supabase setup
 
 Use the project's **Session Pooler** connection string on port **5432**, which is the IPv4-compatible endpoint. Do not use the Transaction Pooler. Keep credentials out of Git. Set `SUPABASE_DB_URL`, `SUPABASE_DB_USER`, and `SUPABASE_DB_PASSWORD` in the launch environment, use an ignored project-root `.env` file, or copy `config.properties.example` to an untracked `src/main/resources/config.properties` and fill it in. The URL must use `sslmode=require`. Configuration precedence is process environment, `.env`, then `config.properties`.
 
-Create a trusted desktop database role named `uhims_app` (or set Flyway's `desktopRole` placeholder to the role you created), then apply the versioned migrations with Maven:
+Create a trusted desktop database role before running Flyway. For example, execute this in Supabase's SQL Editor using a unique secret and keep the value private. Local Compose creates its own role automatically.
+
+```sql
+CREATE ROLE uhims_app LOGIN PASSWORD 'use-a-unique-secret-here';
+```
+
+Then apply the versioned migrations with Maven (or set Flyway's `desktopRole` placeholder to the role you created):
 
 ```powershell
 mvn -B flyway:migrate `
@@ -50,7 +74,7 @@ mvn -B flyway:migrate `
   -Dflyway.placeholders.desktopRole=uhims_app
 ```
 
-Flyway runs versions `V1`–`V8` in order. `V1` installs PostGIS into the `extensions` schema and creates the baseline tables; later versions apply the data integrity, spatial index, archival, audit, and row-level policies. Grant the app role only the rights listed below after migration. `seed.sql` is optional illustrative data; the ten sites and 30 example observations on 2025-08-15 are not field observations, and the script can be rerun without duplicating them.
+Flyway runs versions `V1`–`V9` in order. `V1` installs PostGIS into the `extensions` schema and creates the baseline tables; later versions apply the data integrity, spatial index, archival, audit, row-level policies, and least-privilege grants. `seed.sql` is optional illustrative data; the ten sites and 30 example observations on 2025-08-15 are not field observations, and the script can be rerun without duplicating them.
 
 For an existing database that was upgraded manually before Flyway was introduced, first inspect duplicate timestamps and confirm the schema matches versions `V1`–`V7`:
 
@@ -63,29 +87,7 @@ HAVING count(*) > 1;
 
 Resolve returned duplicate groups and review legacy out-of-range rows before adoption. Once the existing schema has been verified against versions `V1`–`V7`, run `mvn -B flyway:baseline -Dflyway.baselineVersion=7` with the same connection properties shown above, then run `mvn -B flyway:migrate` with `-Dflyway.placeholders.desktopRole=uhims_app`. Do not baseline an older or partially upgraded database at version 7; apply the required data migrations first. Back up the database before schema changes.
 
-Provision a first admin from a trusted local Java environment that has the jBCrypt dependency. Generate a BCrypt hash (never use a shipped default password) with `BCrypt.hashpw(password, BCrypt.gensalt(12))`, then insert it in the SQL Editor:
-
-The login accepts standard `$2a$`, `$2b$`, and `$2y$` BCrypt prefixes.
-
-```sql
-INSERT INTO public.users(username,password_hash,role)
-VALUES ('your-admin-name','PASTE_A_FRESH_BCRYPT_HASH_HERE','admin');
-```
-
-Use a dedicated database role for the workstation, grant only the required rights, and avoid using the Supabase owner role for daily access. For example, run a variant of this in the SQL Editor, replacing the password before use and keeping it private:
-
-```sql
-CREATE ROLE uhims_app LOGIN PASSWORD 'use-a-unique-secret-here';
-GRANT CONNECT ON DATABASE postgres TO uhims_app;
-GRANT USAGE ON SCHEMA public, extensions TO uhims_app;
-GRANT SELECT ON public.users TO uhims_app;
-GRANT SELECT, INSERT, UPDATE ON public.locations TO uhims_app;
-GRANT SELECT, INSERT ON public.temperature_readings, public.analysis_reports TO uhims_app;
-GRANT USAGE, SELECT ON SEQUENCE public.locations_location_id_seq,
-  public.temperature_readings_reading_id_seq, public.analysis_reports_report_id_seq TO uhims_app;
-```
-
-Keep migration-owner credentials separate from the application role. PostgreSQL RLS applies to direct JDBC roles; migration V8 grants policies only to Flyway's `desktopRole` placeholder, while SQL GRANTs remain the upper bound. No Data API policies are created. Never expose the app role or its credentials to a public client.
+Create the first application admin from an interactive terminal with `mvn -B javafx:run "-Djavafx.args=--create-admin"`. The command requests a username and a 12+ character password twice, stores only its BCrypt hash, and does not ship or assume a default password. Keep migration-owner credentials separate from the application role. PostgreSQL RLS applies to direct JDBC roles; migration V8 grants policies only to Flyway's `desktopRole` placeholder and V9 grants that role its limited SQL rights. No Data API policies are created. Never expose the app role or its credentials to a public client.
 
 For campus networks, test outbound TCP port 5432 to the Session Pooler host in PowerShell with `Test-NetConnection -ComputerName <session-pooler-host> -Port 5432`; `TcpTestSucceeded` should be `True`. If blocked, ask campus IT whether the pooler host and port may be allowed; VPN workarounds are network-policy dependent. Verify that the Supabase project is active before the demo. As of 2026-12-01, Supabase says Free projects with too little database activity over roughly a week may be paused; the activity threshold is not a guarantee. An authorized owner can restore a paused project from the dashboard, after which database connection availability can take time. Check the [current pausing guide](https://supabase.com/docs/guides/platform/free-project-pausing) and [pricing page](https://supabase.com/pricing) close to the demo; policy and limits can change and uptime is not guaranteed.
 
@@ -97,7 +99,7 @@ CSV import accepts `location_code,recorded_at,temperature_c`, an optional fourth
 
 Open-Meteo requests current `temperature_2m` for the stored coordinates in one multi-location request without an API key. It is modeled near-surface air temperature, not a field sensor reading. These values are excluded from the reference baseline, site UHI, and priority score. When direct observations are absent, a separately labeled chart can show modeled temperatures as context. The returned grid-center coordinate is retained with each reading. The app checks all monitored sites for shared grid cells; it reports affected sites in the dashboard and PDF, and keeps grid provenance on CSV export. Older model readings without grid metadata are checked for repeated temperatures across three or more sites. A negative measured mean UHI also triggers a source and coverage warning. Open-Meteo availability and tile coverage vary. A point table remains available if map tiles are incomplete. Supabase remains required for application data.
 
-Run all Flyway migrations on an empty database, or baseline an already-migrated database at the matching version after reviewing its schema. Migration V4 adds temperature and location consistency constraints, rejects future readings, and enables row-level security. Migration V8 grants policies to only the configured desktop role; it does not add Data API policies. Migration V7 makes location archival permanent and enables the append-only audit log. Verify Supabase Data API access is restricted as intended in the project settings. The desktop app's direct database connection uses the configured database role; do not use the public anon key as that role.
+Run all Flyway migrations on an empty database, or baseline an already-migrated database at the matching version after reviewing its schema. Migration V4 adds temperature and location consistency constraints, rejects future readings, and enables row-level security. Migration V8 grants policies to only the configured desktop role; V9 grants it the corresponding least-privilege SQL rights. These migrations do not add Data API policies. Migration V7 makes location archival permanent and enables the append-only audit log. Verify Supabase Data API access is restricted as intended in the project settings. The desktop app's direct database connection uses the configured database role; do not use the public anon key as that role.
 
 For a rehearsal, run Flyway migrations and then `seed.sql`, sign in with your provisioned admin, open **Collect readings**, import `src/main/resources/data/sample-readings.csv`, and analyze 2025-08-15 Afternoon. Then try the map, trend, scenario, and PDF/history flows. The sample CSV supplies example readings; it does not make the application database offline-capable.
 

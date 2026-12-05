@@ -1,6 +1,8 @@
 -- Flyway placeholder desktopRole must be an existing, trusted desktop database role.
 CREATE POLICY uhims_desktop_users_select ON public.users
   FOR SELECT TO ${desktopRole} USING (true);
+CREATE POLICY uhims_desktop_users_insert ON public.users
+  FOR INSERT TO ${desktopRole} WITH CHECK (true);
 CREATE POLICY uhims_desktop_locations_select ON public.locations
   FOR SELECT TO ${desktopRole} USING (true);
 CREATE POLICY uhims_desktop_locations_insert ON public.locations
