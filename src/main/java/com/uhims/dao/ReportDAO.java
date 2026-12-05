@@ -21,7 +21,7 @@ public class ReportDAO {
       p.setString(2, slot.name());
       if (a.baseline() == null) p.setNull(3, Types.DOUBLE);
       else p.setDouble(3, a.baseline());
-      p.setString(4, a.provenance());
+      p.setString(4, a.baselineResult().displayText());
       if (a.hottest() == null) p.setNull(5, Types.BIGINT);
       else p.setLong(5, a.hottest().location().id());
       p.setString(6, a.hottest() == null ? null : a.hottest().location().name());

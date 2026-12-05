@@ -40,7 +40,7 @@ public final class HeatCalculatorService {
       LocalDate analyzedDate,
       List<HeatAnalysisResult> sites,
       Double baseline,
-      String provenance,
+      BaselineResult baselineResult,
       int coverage,
       int eligibleSites,
       Double meanTemperature,
@@ -189,8 +189,9 @@ public final class HeatCalculatorService {
                 site -> site.location().reference() && averages.containsKey(site.location().id()))
             .toList();
     Double baseline = null;
-    String provenance =
-        "Unavailable: no eligible reference reading in the selected observation period";
+    BaselineResult baselineResult =
+        new BaselineResult.Unavailable(
+            "no eligible reference reading in the selected observation period");
     Map<Long, Double> siteUhi = new HashMap<>();
     List<Double> pairedBaselines = new ArrayList<>();
     List<Site> urbanSites = sites.stream().filter(site -> !site.location().reference()).toList();
@@ -242,15 +243,15 @@ public final class HeatCalculatorService {
       if (!pairedBaselines.isEmpty()) {
         baseline =
             pairedBaselines.stream().mapToDouble(Double::doubleValue).average().orElseThrow();
-        provenance =
-            "Nearest reference readings within "
-                + BASELINE_TOLERANCE.toMinutes()
-                + " minutes (equal weight by reference site)";
+        baselineResult =
+            new BaselineResult.Observed(
+                "Nearest reference readings within "
+                    + BASELINE_TOLERANCE.toMinutes()
+                    + " minutes (equal weight by reference site)");
       } else {
-        provenance =
-            "Unavailable: no reference reading within "
-                + BASELINE_TOLERANCE.toMinutes()
-                + " minutes";
+        baselineResult =
+            new BaselineResult.Unavailable(
+                "no reference reading within " + BASELINE_TOLERANCE.toMinutes() + " minutes");
       }
     } else if (!references.isEmpty()) {
       baseline =
@@ -258,7 +259,9 @@ public final class HeatCalculatorService {
               .mapToDouble(site -> averages.get(site.location().id()))
               .average()
               .orElseThrow();
-      provenance = "Equal-weight mean of " + references.size() + " monitored green reference sites";
+      baselineResult =
+          new BaselineResult.Observed(
+              "Equal-weight mean of " + references.size() + " monitored green reference sites");
     }
 
     List<HeatAnalysisResult> results = new ArrayList<>();
@@ -378,7 +381,7 @@ public final class HeatCalculatorService {
     if (meanUhi != null && meanUhi < 0)
       spatialWarnings.add(
           "Monitored non-reference sites average cooler than the green reference baseline; check data source and coverage before interpretation.");
-    if (provenance.startsWith("Unavailable: no reference reading within"))
+    if (hasUrbanMeasurements && pairedBaselines.isEmpty())
       spatialWarnings.add(
           "No reference reading matched the selected observation within "
               + BASELINE_TOLERANCE.toMinutes()
@@ -387,7 +390,7 @@ public final class HeatCalculatorService {
         date,
         List.copyOf(results),
         baseline,
-        provenance,
+        baselineResult,
         monitored.size(),
         (int) sites.stream().filter(site -> !site.location().reference()).count(),
         meanTemperature,
