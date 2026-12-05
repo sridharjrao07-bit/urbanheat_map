@@ -28,8 +28,8 @@ jobs:
       SUPABASE_DB_USER: uhims
       SUPABASE_DB_PASSWORD: uhims
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -84,5 +84,13 @@ jobs:
           VALUES (CURRENT_DATE,'Afternoon','policy check','0/0');
           ROLLBACK;
           SQL
-      - name: Check formatting and run tests
-        run: mvn -B spotless:check test -Duhims.supabase.integration=true -Duhims.integration.write=true
+      - name: Check formatting, run tests, and generate coverage
+        run: mvn -B spotless:check verify -Duhims.supabase.integration=true -Duhims.integration.write=true
+      - name: Upload JaCoCo report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
+          if-no-files-found: warn
+          retention-days: 14
