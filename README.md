@@ -16,7 +16,7 @@ Java 17 and Maven desktop application for discrete, monitored point readings acr
 
 ## Architecture
 
-JavaFX views call small analysis services and JDBC DAOs. DAOs borrow connections from a three-connection HikariCP pool to Supabase PostgreSQL/PostGIS; schema and seed scripts are kept at the repository root. Leaflet renders discrete points in a JavaFX WebView, and Open-Meteo supplies modeled air temperatures with returned grid-cell coordinates checked for shared cells. Google Java Format is enforced in Maven and CI.
+JavaFX views call small analysis services and JDBC DAOs. DAOs borrow connections from a three-connection HikariCP pool to PostgreSQL/PostGIS; Flyway schema changes live in `src/main/resources/db/migration`, while `seed.sql` contains illustrative development data. Leaflet renders discrete points in a JavaFX WebView, and Open-Meteo supplies modeled air temperatures with returned grid-cell coordinates checked for shared cells. Google Java Format is enforced in Maven and CI.
 
 ## Screenshots
 
@@ -40,9 +40,19 @@ The first authenticated user must already exist in Supabase. The JavaFX login is
 
 Use the project's **Session Pooler** connection string on port **5432**, which is the IPv4-compatible endpoint. Do not use the Transaction Pooler. Keep credentials out of Git. Set `SUPABASE_DB_URL`, `SUPABASE_DB_USER`, and `SUPABASE_DB_PASSWORD` in the launch environment, use an ignored project-root `.env` file, or copy `config.properties.example` to an untracked `src/main/resources/config.properties` and fill it in. The URL must use `sslmode=require`. Configuration precedence is process environment, `.env`, then `config.properties`.
 
-Run `schema.sql`, then `seed.sql`, in the Supabase SQL Editor. PostGIS is installed in the `extensions` schema when available; the schema script adds that schema to its search path so an existing PostGIS installation in `public` also works. The ten sites and 30 example observations on 2025-08-15 are illustrative, not field observations. Re-running seed.sql does not duplicate locations or sample readings.
+Create a trusted desktop database role named `uhims_app` (or set Flyway's `desktopRole` placeholder to the role you created), then apply the versioned migrations with Maven:
 
-Existing Supabase projects need migrations 001–004 before running the updated app. First inspect duplicate timestamps:
+```powershell
+mvn -B flyway:migrate `
+  -Dflyway.url="jdbc:postgresql://<host>:5432/<database>?sslmode=require" `
+  -Dflyway.user="<migration-owner>" `
+  -Dflyway.password="<migration-password>" `
+  -Dflyway.placeholders.desktopRole=uhims_app
+```
+
+Flyway runs versions `V1`–`V8` in order. `V1` installs PostGIS into the `extensions` schema and creates the baseline tables; later versions apply the data integrity, spatial index, archival, audit, and row-level policies. Grant the app role only the rights listed below after migration. `seed.sql` is optional illustrative data; the ten sites and 30 example observations on 2025-08-15 are not field observations, and the script can be rerun without duplicating them.
+
+For an existing database that was upgraded manually before Flyway was introduced, first inspect duplicate timestamps and confirm the schema matches versions `V1`–`V7`:
 
 ```sql
 SELECT location_id, recorded_at, count(*)
@@ -51,7 +61,7 @@ GROUP BY location_id, recorded_at
 HAVING count(*) > 1;
 ```
 
-Resolve returned duplicate groups from their source records, then run `migration_001_reading_dedup.sql`, `migration_002_model_grid_cell.sql`, `migration_003_integrity_and_rls.sql`, `migration_005_seed_synthetic_sources.sql`, `migration_006_nearest_reference_gist.sql`, and `migration_007_location_archive_audit.sql` in the SQL Editor. Migration 001 refuses to discard observations and creates the uniqueness guarantee used by inserts. Migration 003 rejects new invalid readings and enables RLS. Migration 005 adds the `Seed` and `Synthetic` source labels. Migration 006 adds the spatial index used by single-site nearest-reference lookups. Migration 007 archives locations and records immutable location-change audit entries. Review and correct legacy out-of-range rows separately.
+Resolve returned duplicate groups and review legacy out-of-range rows before adoption. Once the existing schema has been verified against versions `V1`–`V7`, run `mvn -B flyway:baseline -Dflyway.baselineVersion=7` with the same connection properties shown above, then run `mvn -B flyway:migrate` with `-Dflyway.placeholders.desktopRole=uhims_app`. Do not baseline an older or partially upgraded database at version 7; apply the required data migrations first. Back up the database before schema changes.
 
 Provision a first admin from a trusted local Java environment that has the jBCrypt dependency. Generate a BCrypt hash (never use a shipped default password) with `BCrypt.hashpw(password, BCrypt.gensalt(12))`, then insert it in the SQL Editor:
 
@@ -75,7 +85,7 @@ GRANT USAGE, SELECT ON SEQUENCE public.locations_location_id_seq,
   public.temperature_readings_reading_id_seq, public.analysis_reports_report_id_seq TO uhims_app;
 ```
 
-Keep SQL Editor/admin credentials separate from the application role. Because PostgreSQL RLS also applies to direct JDBC roles, run `migration_004_desktop_role_policies.sql` after replacing its placeholder with the exact `SUPABASE_DB_USER` role. It grants that trusted role policies only on the tables and operations the app uses; the SQL grants above remain the upper bound. No Data API policies are created. Never expose this role or its credentials to a public client. A fresh installation can run `schema.sql` and `seed.sql`, create the role and grants above, then run migration 004.
+Keep migration-owner credentials separate from the application role. PostgreSQL RLS applies to direct JDBC roles; migration V8 grants policies only to Flyway's `desktopRole` placeholder, while SQL GRANTs remain the upper bound. No Data API policies are created. Never expose the app role or its credentials to a public client.
 
 For campus networks, test outbound TCP port 5432 to the Session Pooler host in PowerShell with `Test-NetConnection -ComputerName <session-pooler-host> -Port 5432`; `TcpTestSucceeded` should be `True`. If blocked, ask campus IT whether the pooler host and port may be allowed; VPN workarounds are network-policy dependent. Verify that the Supabase project is active before the demo. As of 2026-12-01, Supabase says Free projects with too little database activity over roughly a week may be paused; the activity threshold is not a guarantee. An authorized owner can restore a paused project from the dashboard, after which database connection availability can take time. Check the [current pausing guide](https://supabase.com/docs/guides/platform/free-project-pausing) and [pricing page](https://supabase.com/pricing) close to the demo; policy and limits can change and uptime is not guaranteed.
 
@@ -87,9 +97,9 @@ CSV import accepts `location_code,recorded_at,temperature_c`, an optional fourth
 
 Open-Meteo requests current `temperature_2m` for the stored coordinates in one multi-location request without an API key. It is modeled near-surface air temperature, not a field sensor reading. These values are excluded from the reference baseline, site UHI, and priority score. When direct observations are absent, a separately labeled chart can show modeled temperatures as context. The returned grid-center coordinate is retained with each reading. The app checks all monitored sites for shared grid cells; it reports affected sites in the dashboard and PDF, and keeps grid provenance on CSV export. Older model readings without grid metadata are checked for repeated temperatures across three or more sites. A negative measured mean UHI also triggers a source and coverage warning. Open-Meteo availability and tile coverage vary. A point table remains available if map tiles are incomplete. Supabase remains required for application data.
 
-Run migrations 003, 004, and 007 on an existing project after reviewing legacy rows. Migration 003 adds temperature and location consistency constraints for new or changed rows, rejects future readings, and enables row-level security on all application tables. Migration 004 grants policies to only the configured desktop database role; it does not add Data API policies. Migration 007 makes location archival permanent and enables the append-only audit log. Verify Supabase Data API access is restricted as intended in the project settings. The desktop app's direct database connection uses the configured database role; do not use the public anon key as that role.
+Run all Flyway migrations on an empty database, or baseline an already-migrated database at the matching version after reviewing its schema. Migration V4 adds temperature and location consistency constraints, rejects future readings, and enables row-level security. Migration V8 grants policies to only the configured desktop role; it does not add Data API policies. Migration V7 makes location archival permanent and enables the append-only audit log. Verify Supabase Data API access is restricted as intended in the project settings. The desktop app's direct database connection uses the configured database role; do not use the public anon key as that role.
 
-For a rehearsal, run the schema and seed scripts, sign in with your provisioned admin, open **Collect readings**, import `src/main/resources/data/sample-readings.csv`, and analyze 2025-08-15 Afternoon. Then try the map, trend, scenario, and PDF/history flows. The sample CSV supplies example readings; it does not make the application database offline-capable.
+For a rehearsal, run Flyway migrations and then `seed.sql`, sign in with your provisioned admin, open **Collect readings**, import `src/main/resources/data/sample-readings.csv`, and analyze 2025-08-15 Afternoon. Then try the map, trend, scenario, and PDF/history flows. The sample CSV supplies example readings; it does not make the application database offline-capable.
 
 ## Interpretation limits
 

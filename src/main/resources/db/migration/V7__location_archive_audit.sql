@@ -1,11 +1,11 @@
-ALTER TABLE public.locations ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE public.locations ADD COLUMN archived_at TIMESTAMPTZ;
 ALTER TABLE public.temperature_readings
-  DROP CONSTRAINT IF EXISTS temperature_readings_location_id_fkey;
+  DROP CONSTRAINT temperature_readings_location_id_fkey;
 ALTER TABLE public.temperature_readings
   ADD CONSTRAINT temperature_readings_location_id_fkey
   FOREIGN KEY (location_id) REFERENCES public.locations(location_id) ON DELETE RESTRICT;
 
-CREATE TABLE IF NOT EXISTS public.audit_log (
+CREATE TABLE public.audit_log (
   audit_log_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   entity_type TEXT NOT NULL,
   entity_id BIGINT NOT NULL,
@@ -13,10 +13,10 @@ CREATE TABLE IF NOT EXISTS public.audit_log (
   occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   row_data JSONB NOT NULL
 );
-CREATE INDEX IF NOT EXISTS audit_log_entity_idx
+CREATE INDEX audit_log_entity_idx
   ON public.audit_log(entity_type, entity_id, occurred_at);
 
-CREATE OR REPLACE FUNCTION public.audit_location_change() RETURNS trigger
+CREATE FUNCTION public.audit_location_change() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE change_action TEXT;
 BEGIN
@@ -31,20 +31,18 @@ BEGIN
   VALUES ('location', NEW.location_id, change_action, to_jsonb(NEW));
   RETURN NEW;
 END $$;
-DROP TRIGGER IF EXISTS locations_audit ON public.locations;
 CREATE TRIGGER locations_audit AFTER INSERT OR UPDATE ON public.locations
 FOR EACH ROW EXECUTE FUNCTION public.audit_location_change();
 
-CREATE OR REPLACE FUNCTION public.reject_audit_log_mutation() RETURNS trigger
+CREATE FUNCTION public.reject_audit_log_mutation() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'audit_log is append-only';
 END $$;
-DROP TRIGGER IF EXISTS audit_log_append_only ON public.audit_log;
 CREATE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON public.audit_log
 FOR EACH ROW EXECUTE FUNCTION public.reject_audit_log_mutation();
 
-CREATE OR REPLACE FUNCTION public.reject_location_unarchive() RETURNS trigger
+CREATE FUNCTION public.reject_location_unarchive() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   IF OLD.archived_at IS NOT NULL AND NEW.archived_at IS NULL THEN
@@ -52,16 +50,14 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
-DROP TRIGGER IF EXISTS locations_no_unarchive ON public.locations;
 CREATE TRIGGER locations_no_unarchive BEFORE UPDATE OF archived_at ON public.locations
 FOR EACH ROW EXECUTE FUNCTION public.reject_location_unarchive();
-CREATE OR REPLACE FUNCTION public.reject_location_delete() RETURNS trigger
+
+CREATE FUNCTION public.reject_location_delete() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'locations cannot be deleted; set archived_at instead';
 END $$;
-DROP TRIGGER IF EXISTS locations_no_delete ON public.locations;
 CREATE TRIGGER locations_no_delete BEFORE DELETE ON public.locations
 FOR EACH ROW EXECUTE FUNCTION public.reject_location_delete();
-
 ALTER TABLE public.audit_log ENABLE ROW LEVEL SECURITY;
