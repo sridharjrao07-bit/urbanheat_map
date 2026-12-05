@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.uhims.model.Location;
+import com.uhims.model.ReadingSource;
 import com.uhims.model.TemperatureReading;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -111,7 +112,7 @@ public class WeatherApiService {
       return new Result(
           location,
           new TemperatureReading(
-              location.id(), temperature, recordedAt, "Open-Meteo API", gridCell),
+              location.id(), temperature, recordedAt, ReadingSource.OPEN_METEO_API, gridCell),
           null,
           gridCell);
     } catch (RuntimeException exception) {

@@ -10,6 +10,14 @@ import org.junit.jupiter.api.io.TempDir;
 
 class SupportServicesTest {
   @Test
+  void enumLabelsMatchDatabaseValues() {
+    assertEquals("Open-Meteo API", ReadingSource.OPEN_METEO_API.label());
+    assertEquals(ReadingSource.OPEN_METEO_API, ReadingSource.fromLabel("Open-Meteo API"));
+    assertEquals("IT Corridor", AreaType.IT_CORRIDOR.label());
+    assertEquals(AreaType.GREEN_REFERENCE, AreaType.fromLabel("Green/Reference"));
+  }
+
+  @Test
   void duplicateCsvRowsSkippedAfterFirst() {
     Set<String> seen = new HashSet<>();
     assertFalse(CsvImportService.isDuplicate(seen, "1/2025-08-15T08:00Z"));
@@ -98,7 +106,7 @@ class SupportServicesTest {
                   return 1;
                 });
     assertEquals(1, result.imported());
-    assertEquals("Seed", saved.get(0).source());
+    assertEquals(ReadingSource.SEED, saved.get(0).source());
   }
 
   @Test

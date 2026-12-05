@@ -1,5 +1,6 @@
 package com.uhims.service;
 
+import com.uhims.model.ReadingSource;
 import com.uhims.model.TemperatureReading;
 import java.time.LocalDate;
 import java.util.List;
@@ -92,7 +93,7 @@ public final class TrendChartService {
   }
 
   private boolean isModelled(TemperatureReading reading) {
-    return "Open-Meteo API".equalsIgnoreCase(reading.source());
+    return reading.source() == ReadingSource.OPEN_METEO_API;
   }
 
   private SlotValues empty() {

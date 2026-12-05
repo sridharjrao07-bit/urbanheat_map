@@ -6,7 +6,7 @@ public record Location(
     String name,
     double latitude,
     double longitude,
-    String areaType,
+    AreaType areaType,
     boolean reference,
     double vegetation,
     double builtUp,
@@ -17,6 +17,32 @@ public record Location(
   public Location {
     if (code != null) code = code.strip();
     if (name != null) name = name.strip();
+  }
+
+  public Location(
+      long id,
+      String code,
+      String name,
+      double latitude,
+      double longitude,
+      String areaType,
+      boolean reference,
+      double vegetation,
+      double builtUp,
+      double roadCoverage,
+      double traffic) {
+    this(
+        id,
+        code,
+        name,
+        latitude,
+        longitude,
+        AreaType.fromLabel(areaType),
+        reference,
+        vegetation,
+        builtUp,
+        roadCoverage,
+        traffic);
   }
 
   public double remainingLand() {
@@ -33,10 +59,7 @@ public record Location(
         || longitude < -180
         || longitude > 180)
       throw new IllegalArgumentException("Coordinates must be finite and within geographic bounds");
-    if (areaType == null
-        || !java.util.Set.of(
-                "Commercial", "Residential", "Industrial", "IT Corridor", "Green/Reference")
-            .contains(areaType)) throw new IllegalArgumentException("Unknown area type");
+    if (areaType == null) throw new IllegalArgumentException("Unknown area type");
     if (!Double.isFinite(vegetation)
         || !Double.isFinite(builtUp)
         || !Double.isFinite(roadCoverage)
@@ -52,7 +75,7 @@ public record Location(
         || vegetation + builtUp + roadCoverage > 100 + PERCENT_TOLERANCE)
       throw new IllegalArgumentException(
           "Land-use percentages must be 0–100 and total at most 100; traffic index is an independent 0–100 value");
-    if (reference != "Green/Reference".equals(areaType))
+    if (reference != (areaType == AreaType.GREEN_REFERENCE))
       throw new IllegalArgumentException(
           "Reference sites must use Green/Reference area type, and only green sites may be references");
   }

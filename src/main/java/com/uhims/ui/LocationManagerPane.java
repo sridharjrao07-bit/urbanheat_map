@@ -1,6 +1,7 @@
 package com.uhims.ui;
 
 import com.uhims.dao.LocationDAO;
+import com.uhims.model.AreaType;
 import com.uhims.model.Location;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -46,7 +47,7 @@ public class LocationManagerPane extends VBox {
                 switch (def[1]) {
                   case "code" -> l.code();
                   case "name" -> l.name();
-                  case "areaType" -> l.areaType();
+                  case "areaType" -> l.areaType().label();
                   case "reference" -> l.reference() ? "Yes" : "No";
                   case "vegetation" -> l.vegetation();
                   case "builtUp" -> l.builtUp();
@@ -127,10 +128,21 @@ public class LocationManagerPane extends VBox {
     TextField[] f = new TextField[values.length];
     for (int i = 0; i < f.length; i++) f[i] = new TextField(values[i]);
     for (int i = 0; i < 4; i++) g.addRow(i, new Label(labels[i]), f[i]);
-    ComboBox<String> area = new ComboBox<>();
-    area.getItems()
-        .setAll("Commercial", "Residential", "Industrial", "IT Corridor", "Green/Reference");
-    area.setValue(old == null ? "Residential" : old.areaType());
+    ComboBox<AreaType> area = new ComboBox<>();
+    area.getItems().setAll(AreaType.values());
+    area.setConverter(
+        new javafx.util.StringConverter<>() {
+          @Override
+          public String toString(AreaType value) {
+            return value == null ? "" : value.label();
+          }
+
+          @Override
+          public AreaType fromString(String value) {
+            return AreaType.fromLabel(value);
+          }
+        });
+    area.setValue(old == null ? AreaType.RESIDENTIAL : old.areaType());
     g.addRow(4, new Label("Area type"), area);
     CheckBox reference = new CheckBox("Green reference site");
     reference.setSelected(old != null && old.reference());

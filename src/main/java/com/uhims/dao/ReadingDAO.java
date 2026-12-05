@@ -1,7 +1,9 @@
 package com.uhims.dao;
 
 import com.uhims.config.DatabaseConnection;
+import com.uhims.model.AreaType;
 import com.uhims.model.Location;
+import com.uhims.model.ReadingSource;
 import com.uhims.model.TemperatureReading;
 import com.uhims.service.HeatCalculatorService;
 import java.sql.Connection;
@@ -91,7 +93,7 @@ public class ReadingDAO implements ReadingWriter {
                         locationId,
                         temperature,
                         result.getTimestamp(13).toInstant(),
-                        result.getString(14),
+                        ReadingSource.fromLabel(result.getString(14)),
                         result.getString(15)));
           }
         }
@@ -113,7 +115,7 @@ public class ReadingDAO implements ReadingWriter {
         result.getString(3),
         result.getDouble(4),
         result.getDouble(5),
-        result.getString(6),
+        AreaType.fromLabel(result.getString(6)),
         result.getBoolean(7),
         result.getDouble(8),
         result.getDouble(9),
@@ -163,7 +165,7 @@ public class ReadingDAO implements ReadingWriter {
     statement.setTimestamp(3, Timestamp.from(reading.recordedAt()));
     statement.setString(
         4, HeatCalculatorService.Slot.at(reading.recordedAt().atZone(ZONE).toLocalTime()).name());
-    statement.setString(5, reading.source());
+    statement.setString(5, reading.source().label());
     statement.setString(6, reading.modelGridCell());
   }
 
