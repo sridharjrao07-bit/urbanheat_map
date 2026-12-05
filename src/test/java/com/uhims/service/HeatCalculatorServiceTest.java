@@ -281,7 +281,7 @@ class HeatCalculatorServiceTest {
   }
 
   @Test
-  void fallbackUsesLatestNonFutureReference() {
+  void referenceFromAnotherObservationPeriodIsNotUsedAsFallback() {
     LocalDate d = LocalDate.of(2025, 8, 15);
     Instant old = d.minusDays(1).atTime(22, 0).atZone(HeatCalculatorService.ZONE).toInstant(),
         future = d.plusDays(1).atStartOfDay(HeatCalculatorService.ZONE).toInstant();
@@ -297,12 +297,12 @@ class HeatCalculatorServiceTest {
             d,
             HeatCalculatorService.Slot.Afternoon,
             d.atTime(15, 0).atZone(HeatCalculatorService.ZONE).toInstant());
-    assertEquals(24, a.baseline());
-    assertTrue(a.provenance().contains("Fallback"));
+    assertNull(a.baseline());
+    assertTrue(a.provenance().startsWith("Unavailable"));
   }
 
   @Test
-  void staleFallbackBaselineIsUnavailableAndWarned() {
+  void referenceOutsideToleranceIsUnavailableAndWarned() {
     LocalDate date = LocalDate.of(2025, 8, 15);
     Instant old = date.minusDays(2).atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
     Instant now = date.atTime(15, 0).atZone(HeatCalculatorService.ZONE).toInstant();
@@ -323,8 +323,7 @@ class HeatCalculatorServiceTest {
             List.of(reference, site), date, HeatCalculatorService.Slot.Afternoon, now);
     assertNull(analysis.baseline());
     assertNull(analysis.sites().get(1).uhi());
-    assertTrue(
-        analysis.spatialWarnings().stream().anyMatch(w -> w.contains("older than 24 hours")));
+    assertTrue(analysis.spatialWarnings().stream().anyMatch(w -> w.contains("within 30 minutes")));
   }
 
   @Test

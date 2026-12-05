@@ -6,7 +6,7 @@ Current task: T1 — time-matched UHI (DONE)
 | ID | Status | Summary |
 |---|---|---|
 | T1 | DONE | Non-reference readings use nearest manual reference readings within the configurable 30-minute tolerance. |
-| T2 | TODO | Remove time-of-day-mixing fallback. |
+| T2 | DONE | Removed the cross-period latest-reference fallback; baseline is unavailable when no selected-period reference matches within 30 minutes. |
 | T3 | TODO | Exclude reference sites from scored baseline results. |
 | T4 | TODO | Add Seed/Synthetic reading sources and labels. |
 | T5 | TODO | Correct PDF title typo and test exact title. |
@@ -32,4 +32,13 @@ Current task: T1 — time-matched UHI (DONE)
 - Verification: `mvn -B spotless:apply spotless:check test` completed successfully with 36 tests, 0 failures, 0 errors, and 3 skipped database integration tests. Build used Maven 3.9.9 and JDK 25.0.1, compiling with Java release 17.
 - Maven was obtained from the Apache archive after the package-manager attempt did not find a Maven package.
 - Next task: T2 — remove time-of-day-mixing fallback.
+
+## Iteration 2 details
+
+- Status: DONE.
+- Files changed for T2: `src/main/java/com/uhims/service/HeatCalculatorService.java`, `src/test/java/com/uhims/service/HeatCalculatorServiceTest.java`, `PROGRESS.md`.
+- Removed the fallback that reused a prior non-future reference observation from outside the selected observation period. The 30-minute time-matched reference rule remains the only way to produce UHI when urban measurements are present.
+- Regression verification: `referenceFromAnotherObservationPeriodIsNotUsedAsFallback` first failed against the old behavior (baseline was 24 °C), then passed after removal. The out-of-tolerance test also confirms unavailable UHI/priority and a matching warning.
+- Final verification: `mvn -B spotless:apply spotless:check test` passed with 36 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
+- Next task: T3 — exclude reference sites from scored baseline results.
 
