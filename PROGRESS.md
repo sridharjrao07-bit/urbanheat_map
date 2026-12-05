@@ -1,7 +1,7 @@
 # Engineering Backlog Progress
 
-Iteration: 10
-Current task: T10 — Java style and naming (DONE)
+Iteration: 11
+Current task: T11 — single-site nearest-reference query and spatial index (DONE)
 
 | ID | Status | Summary |
 |---|---|---|
@@ -15,7 +15,7 @@ Current task: T10 — Java style and naming (DONE)
 | T8 | DONE | Invalid, missing, or unreadable priority weights now log a WARNING with the fallback reason. |
 | T9 | DONE | Added typed ReadingSource and AreaType enums with database labels; updated models, persistence, CSV, UI, and analysis. |
 | T10 | DONE | Removed wildcard imports and one-letter locals, narrowed broad catches, formatted pom.xml, and enforced Checkstyle rules. |
-| T11 | TODO | Single-site nearest-reference query and spatial index. |
+| T11 | DONE | Single-site nearest-reference lookup uses a GIST-indexed spatial query; local PostGIS test is opt-in. |
 | T12 | TODO | Inject database connections into DAOs. |
 | T13 | TODO | Harden authentication timing, lockout map, and lock scope. |
 | T14 | TODO | Soft-delete locations and add audit log. |
@@ -99,6 +99,14 @@ Current task: T10 — Java style and naming (DONE)
 - Maven Checkstyle 3.6.0 / Checkstyle 10.21.1 is bound to `validate`. Rules reject wildcard imports and single-character local, method, and lambda parameter names. `pom.xml` is formatted for review.
 - `mvn -B checkstyle:check` passed with 0 violations. `mvn -B spotless:apply spotless:check test` passed with 44 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
 - Next task: T11 — single-site nearest-reference query and spatial index.
+
+## Iteration 11 details
+
+- Status: DONE.
+- Files changed for T11: `src/main/java/com/uhims/dao/LocationDAO.java`, `schema.sql`, new `migration_006_nearest_reference_gist.sql`, `README.md`, new `src/test/java/com/uhims/dao/LocationDAOLocalPostgisIntegrationTest.java`, `PROGRESS.md`.
+- `LocationDAO.nearestReference(id)` now issues one parameterized query restricted to the requested site and chooses its nearest reference with PostGIS KNN ordering. Added a GIST index on `locations.geom` to the fresh schema and migration. The integration test only permits an explicitly enabled localhost database.
+- Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 45 tests, 0 failures, 0 errors, and 4 skipped database integration tests. The new local PostGIS integration test was skipped because no local database was configured; no remote database was used.
+- Next task: T12 — inject database connections into DAOs.
 
 ## Iteration 2 details
 
