@@ -1,6 +1,5 @@
 package com.uhims.dao;
 
-import com.uhims.config.DatabaseConnection;
 import com.uhims.model.AreaType;
 import com.uhims.model.Location;
 import java.sql.Connection;
@@ -12,6 +11,16 @@ import java.util.List;
 import java.util.Optional;
 
 public class LocationDAO {
+  private final ConnectionProvider connectionProvider;
+
+  public LocationDAO() {
+    this(ConnectionProvider.applicationDefault());
+  }
+
+  public LocationDAO(ConnectionProvider connectionProvider) {
+    this.connectionProvider = java.util.Objects.requireNonNull(connectionProvider);
+  }
+
   public List<Location> all() throws SQLException {
     String sql =
         """
@@ -19,7 +28,7 @@ public class LocationDAO {
                        vegetation_pct, built_up_pct, road_coverage_pct, traffic_density
                 FROM public.locations ORDER BY name
                 """;
-    try (Connection connection = DatabaseConnection.open();
+    try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(sql);
         ResultSet result = statement.executeQuery()) {
       List<Location> locations = new ArrayList<>();
@@ -43,7 +52,7 @@ public class LocationDAO {
                 ) reference
                 WHERE site.location_id = ?
                 """;
-    try (Connection connection = DatabaseConnection.open();
+    try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(sql)) {
       statement.setLong(1, locationId);
       try (ResultSet result = statement.executeQuery()) {
@@ -86,7 +95,7 @@ public class LocationDAO {
                       area_type=?::public.location_area_type, is_reference=?, vegetation_pct=?,
                       built_up_pct=?, road_coverage_pct=?, traffic_density=? WHERE location_id=?
                   """;
-    try (Connection connection = DatabaseConnection.open();
+    try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(sql)) {
       statement.setString(1, location.code());
       statement.setString(2, location.name());
@@ -104,7 +113,7 @@ public class LocationDAO {
   }
 
   public void delete(long id) throws SQLException {
-    try (Connection connection = DatabaseConnection.open();
+    try (Connection connection = connectionProvider.open();
         PreparedStatement statement =
             connection.prepareStatement("DELETE FROM public.locations WHERE location_id=?")) {
       statement.setLong(1, id);

@@ -1,7 +1,7 @@
 # Engineering Backlog Progress
 
-Iteration: 11
-Current task: T11 — single-site nearest-reference query and spatial index (DONE)
+Iteration: 12
+Current task: T12 — inject database connections into DAOs (DONE)
 
 | ID | Status | Summary |
 |---|---|---|
@@ -16,7 +16,7 @@ Current task: T11 — single-site nearest-reference query and spatial index (DON
 | T9 | DONE | Added typed ReadingSource and AreaType enums with database labels; updated models, persistence, CSV, UI, and analysis. |
 | T10 | DONE | Removed wildcard imports and one-letter locals, narrowed broad catches, formatted pom.xml, and enforced Checkstyle rules. |
 | T11 | DONE | Single-site nearest-reference lookup uses a GIST-indexed spatial query; local PostGIS test is opt-in. |
-| T12 | TODO | Inject database connections into DAOs. |
+| T12 | DONE | DAO constructors accept an injectable connection provider and retain application-default constructors. |
 | T13 | TODO | Harden authentication timing, lockout map, and lock scope. |
 | T14 | TODO | Soft-delete locations and add audit log. |
 | T15 | TODO | Adopt Flyway migrations. |
@@ -107,6 +107,14 @@ Current task: T11 — single-site nearest-reference query and spatial index (DON
 - `LocationDAO.nearestReference(id)` now issues one parameterized query restricted to the requested site and chooses its nearest reference with PostGIS KNN ordering. Added a GIST index on `locations.geom` to the fresh schema and migration. The integration test only permits an explicitly enabled localhost database.
 - Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 45 tests, 0 failures, 0 errors, and 4 skipped database integration tests. The new local PostGIS integration test was skipped because no local database was configured; no remote database was used.
 - Next task: T12 — inject database connections into DAOs.
+
+## Iteration 12 details
+
+- Status: DONE.
+- Files changed for T12: new `src/main/java/com/uhims/dao/ConnectionProvider.java`, `LocationDAO.java`, `ReadingDAO.java`, `ReportDAO.java`, `UserDAO.java`, new `src/test/java/com/uhims/dao/DaoConnectionProviderTest.java`, `PROGRESS.md`.
+- All JDBC DAOs now accept a connection provider while no-argument constructors keep the existing pooled `DatabaseConnection` behavior. Tests inject a provider that fails predictably and verify each DAO uses it without loading credentials or contacting a database.
+- Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 49 tests, 0 failures, 0 errors, and 4 skipped database integration tests.
+- Next task: T13 — harden authentication timing and lockout handling.
 
 ## Iteration 2 details
 

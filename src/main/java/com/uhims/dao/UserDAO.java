@@ -1,6 +1,5 @@
 package com.uhims.dao;
 
-import com.uhims.config.DatabaseConnection;
 import com.uhims.model.User;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -9,8 +8,18 @@ import java.sql.SQLException;
 import java.util.Optional;
 
 public class UserDAO {
+  private final ConnectionProvider connectionProvider;
+
+  public UserDAO() {
+    this(ConnectionProvider.applicationDefault());
+  }
+
+  public UserDAO(ConnectionProvider connectionProvider) {
+    this.connectionProvider = java.util.Objects.requireNonNull(connectionProvider);
+  }
+
   public Optional<User> find(String username) throws SQLException {
-    try (Connection connection = DatabaseConnection.open();
+    try (Connection connection = connectionProvider.open();
         PreparedStatement statement =
             connection.prepareStatement(
                 "SELECT user_id,username,role,password_hash FROM users WHERE username=?")) {
