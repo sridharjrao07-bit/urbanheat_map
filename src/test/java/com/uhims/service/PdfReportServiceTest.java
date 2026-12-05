@@ -1,13 +1,16 @@
 package com.uhims.service;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowagie.text.pdf.PdfReader;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
-import com.uhims.model.*;
-import java.nio.file.*;
-import java.time.*;
-import java.util.*;
+import com.uhims.model.Location;
+import com.uhims.model.TemperatureReading;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

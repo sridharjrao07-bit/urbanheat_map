@@ -6,8 +6,20 @@ import com.uhims.model.Location;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javafx.application.Platform;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 
 public class LocationManagerPane extends VBox {
   private static final Logger LOGGER = Logger.getLogger(LocationManagerPane.class.getName());
@@ -31,8 +43,8 @@ public class LocationManagerPane extends VBox {
           {"Road", "roadCoverage"},
           {"Traffic index", "traffic"}
         }) {
-      TableColumn<Location, Object> c = new TableColumn<>(def[0]);
-      c.setPrefWidth(
+      TableColumn<Location, Object> tableColumn = new TableColumn<>(def[0]);
+      tableColumn.setPrefWidth(
           switch (def[1]) {
             case "code" -> 90;
             case "name" -> 200;
@@ -40,35 +52,35 @@ public class LocationManagerPane extends VBox {
             case "reference" -> 110;
             default -> 92;
           });
-      c.setCellValueFactory(
+      tableColumn.setCellValueFactory(
           cell -> {
-            Location l = cell.getValue();
-            Object v =
+            Location location = cell.getValue();
+            Object cellValue =
                 switch (def[1]) {
-                  case "code" -> l.code();
-                  case "name" -> l.name();
-                  case "areaType" -> l.areaType().label();
-                  case "reference" -> l.reference() ? "Yes" : "No";
-                  case "vegetation" -> l.vegetation();
-                  case "builtUp" -> l.builtUp();
-                  case "roadCoverage" -> l.roadCoverage();
-                  default -> l.traffic();
+                  case "code" -> location.code();
+                  case "name" -> location.name();
+                  case "areaType" -> location.areaType().label();
+                  case "reference" -> location.reference() ? "Yes" : "No";
+                  case "vegetation" -> location.vegetation();
+                  case "builtUp" -> location.builtUp();
+                  case "roadCoverage" -> location.roadCoverage();
+                  default -> location.traffic();
                 };
-            return new javafx.beans.property.ReadOnlyObjectWrapper<>(v);
+            return new javafx.beans.property.ReadOnlyObjectWrapper<>(cellValue);
           });
-      table.getColumns().add(c);
+      table.getColumns().add(tableColumn);
     }
     table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
     Button reload = new Button("Reload");
-    reload.setOnAction(e -> load());
+    reload.setOnAction(event -> load());
     HBox actions = new HBox(8);
     if (writable) {
       Button add = new Button("Add"),
           edit = new Button("Edit selected"),
           del = new Button("Delete selected");
-      add.setOnAction(e -> edit(null));
-      edit.setOnAction(e -> edit(table.getSelectionModel().getSelectedItem()));
-      del.setOnAction(e -> delete());
+      add.setOnAction(event -> edit(null));
+      edit.setOnAction(event -> edit(table.getSelectionModel().getSelectedItem()));
+      del.setOnAction(event -> delete());
       actions.getChildren().addAll(add, edit, del);
     }
     actions.getChildren().add(reload);
@@ -82,8 +94,8 @@ public class LocationManagerPane extends VBox {
           try {
             var rows = dao.all();
             Platform.runLater(() -> table.getItems().setAll(rows));
-          } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Unable to load locations", e);
+          } catch (java.sql.SQLException exception) {
+            LOGGER.log(Level.WARNING, "Unable to load locations", exception);
             Platform.runLater(
                 () ->
                     new Alert(
@@ -95,13 +107,13 @@ public class LocationManagerPane extends VBox {
   }
 
   private void edit(Location old) {
-    Dialog<Location> d = new Dialog<>();
-    d.setTitle(old == null ? "Add location" : "Edit location");
+    Dialog<Location> dialog = new Dialog<>();
+    dialog.setTitle(old == null ? "Add location" : "Edit location");
     ButtonType save = new ButtonType("Save", ButtonBar.ButtonData.OK_DONE);
-    d.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
-    GridPane g = new GridPane();
-    g.setHgap(8);
-    g.setVgap(7);
+    dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
+    GridPane grid = new GridPane();
+    grid.setHgap(8);
+    grid.setVgap(7);
     String[] labels = {
       "Code",
       "Name",
@@ -125,9 +137,11 @@ public class LocationManagerPane extends VBox {
               "" + old.roadCoverage(),
               "" + old.traffic()
             };
-    TextField[] f = new TextField[values.length];
-    for (int i = 0; i < f.length; i++) f[i] = new TextField(values[i]);
-    for (int i = 0; i < 4; i++) g.addRow(i, new Label(labels[i]), f[i]);
+    TextField[] fields = new TextField[values.length];
+    for (int fieldIndex = 0; fieldIndex < fields.length; fieldIndex++)
+      fields[fieldIndex] = new TextField(values[fieldIndex]);
+    for (int rowIndex = 0; rowIndex < 4; rowIndex++)
+      grid.addRow(rowIndex, new Label(labels[rowIndex]), fields[rowIndex]);
     ComboBox<AreaType> area = new ComboBox<>();
     area.getItems().setAll(AreaType.values());
     area.setConverter(
@@ -143,11 +157,12 @@ public class LocationManagerPane extends VBox {
           }
         });
     area.setValue(old == null ? AreaType.RESIDENTIAL : old.areaType());
-    g.addRow(4, new Label("Area type"), area);
+    grid.addRow(4, new Label("Area type"), area);
     CheckBox reference = new CheckBox("Green reference site");
     reference.setSelected(old != null && old.reference());
-    g.addRow(5, new Label("Reference?"), reference);
-    for (int i = 4; i < f.length; i++) g.addRow(i + 2, new Label(labels[i]), f[i]);
+    grid.addRow(5, new Label("Reference?"), reference);
+    for (int fieldIndex = 4; fieldIndex < fields.length; fieldIndex++)
+      grid.addRow(fieldIndex + 2, new Label(labels[fieldIndex]), fields[fieldIndex]);
     Label remain = new Label();
     Runnable rem =
         () -> {
@@ -155,79 +170,83 @@ public class LocationManagerPane extends VBox {
             remain.setText(
                 "Remaining open land/water: "
                     + (100
-                        - Double.parseDouble(f[4].getText())
-                        - Double.parseDouble(f[5].getText())
-                        - Double.parseDouble(f[6].getText()))
+                        - Double.parseDouble(fields[4].getText())
+                        - Double.parseDouble(fields[5].getText())
+                        - Double.parseDouble(fields[6].getText()))
                     + "%");
-          } catch (Exception ex) {
+          } catch (NumberFormatException exception) {
             remain.setText("Enter numeric land-use percentages");
           }
         };
-    for (int i = 4; i <= 6; i++) f[i].textProperty().addListener((o, a, b) -> rem.run());
+    for (int fieldIndex = 4; fieldIndex <= 6; fieldIndex++)
+      fields[fieldIndex].textProperty().addListener((observable, oldValue, newValue) -> rem.run());
     rem.run();
-    g.add(remain, 1, 10);
-    d.getDialogPane().setContent(g);
-    Button saveButton = (Button) d.getDialogPane().lookupButton(save);
+    grid.add(remain, 1, 10);
+    dialog.getDialogPane().setContent(grid);
+    Button saveButton = (Button) dialog.getDialogPane().lookupButton(save);
     Runnable validate =
         () -> {
           try {
-            Location l =
+            Location candidate =
                 new Location(
                     old == null ? 0 : old.id(),
-                    f[0].getText(),
-                    f[1].getText(),
-                    Double.parseDouble(f[2].getText()),
-                    Double.parseDouble(f[3].getText()),
+                    fields[0].getText(),
+                    fields[1].getText(),
+                    Double.parseDouble(fields[2].getText()),
+                    Double.parseDouble(fields[3].getText()),
                     area.getValue(),
                     reference.isSelected(),
-                    Double.parseDouble(f[4].getText()),
-                    Double.parseDouble(f[5].getText()),
-                    Double.parseDouble(f[6].getText()),
-                    Double.parseDouble(f[7].getText()));
-            l.validate();
+                    Double.parseDouble(fields[4].getText()),
+                    Double.parseDouble(fields[5].getText()),
+                    Double.parseDouble(fields[6].getText()),
+                    Double.parseDouble(fields[7].getText()));
+            candidate.validate();
             saveButton.setDisable(false);
-          } catch (Exception ex) {
+          } catch (IllegalArgumentException exception) {
             saveButton.setDisable(true);
           }
         };
-    for (TextField field : f) field.textProperty().addListener((o, a, b) -> validate.run());
-    area.valueProperty().addListener((o, a, b) -> validate.run());
-    reference.selectedProperty().addListener((o, a, b) -> validate.run());
+    for (TextField field : fields)
+      field.textProperty().addListener((observable, oldValue, newValue) -> validate.run());
+    area.valueProperty().addListener((observable, oldValue, newValue) -> validate.run());
+    reference.selectedProperty().addListener((observable, oldValue, newValue) -> validate.run());
     validate.run();
-    d.setResultConverter(
-        b -> {
-          if (b != save) return null;
+    dialog.setResultConverter(
+        button -> {
+          if (button != save) return null;
           try {
-            Location l =
+            Location candidate =
                 new Location(
                     old == null ? 0 : old.id(),
-                    f[0].getText(),
-                    f[1].getText(),
-                    Double.parseDouble(f[2].getText()),
-                    Double.parseDouble(f[3].getText()),
+                    fields[0].getText(),
+                    fields[1].getText(),
+                    Double.parseDouble(fields[2].getText()),
+                    Double.parseDouble(fields[3].getText()),
                     area.getValue(),
                     reference.isSelected(),
-                    Double.parseDouble(f[4].getText()),
-                    Double.parseDouble(f[5].getText()),
-                    Double.parseDouble(f[6].getText()),
-                    Double.parseDouble(f[7].getText()));
-            l.validate();
-            return l;
-          } catch (Exception ex) {
-            new Alert(Alert.AlertType.ERROR, "Invalid location: " + ex.getMessage()).showAndWait();
+                    Double.parseDouble(fields[4].getText()),
+                    Double.parseDouble(fields[5].getText()),
+                    Double.parseDouble(fields[6].getText()),
+                    Double.parseDouble(fields[7].getText()));
+            candidate.validate();
+            return candidate;
+          } catch (IllegalArgumentException exception) {
+            new Alert(Alert.AlertType.ERROR, "Invalid location: " + exception.getMessage())
+                .showAndWait();
             return null;
           }
         });
-    d.showAndWait()
+    dialog
+        .showAndWait()
         .ifPresent(
-            l ->
+            location ->
                 UiExecutor.execute(
                     () -> {
                       try {
-                        dao.save(l);
+                        dao.save(location);
                         load();
-                      } catch (Exception ex) {
-                        LOGGER.log(Level.WARNING, "Unable to save location", ex);
+                      } catch (java.sql.SQLException exception) {
+                        LOGGER.log(Level.WARNING, "Unable to save location", exception);
                         Platform.runLater(
                             () ->
                                 new Alert(
@@ -239,25 +258,26 @@ public class LocationManagerPane extends VBox {
   }
 
   private void delete() {
-    Location l = table.getSelectionModel().getSelectedItem();
-    if (l == null) return;
-    Alert a =
+    Location location = table.getSelectionModel().getSelectedItem();
+    if (location == null) return;
+    Alert alert =
         new Alert(
             Alert.AlertType.CONFIRMATION,
-            "Delete " + l.name() + "? This cascades to its temperature readings.",
+            "Delete " + location.name() + "? This cascades to its temperature readings.",
             ButtonType.CANCEL,
             ButtonType.OK);
-    a.showAndWait()
-        .filter(b -> b == ButtonType.OK)
+    alert
+        .showAndWait()
+        .filter(button -> button == ButtonType.OK)
         .ifPresent(
-            b ->
+            ignoredButton ->
                 UiExecutor.execute(
                     () -> {
                       try {
-                        dao.delete(l.id());
+                        dao.delete(location.id());
                         load();
-                      } catch (Exception ex) {
-                        LOGGER.log(Level.WARNING, "Unable to delete location", ex);
+                      } catch (java.sql.SQLException exception) {
+                        LOGGER.log(Level.WARNING, "Unable to delete location", exception);
                         Platform.runLater(
                             () ->
                                 new Alert(

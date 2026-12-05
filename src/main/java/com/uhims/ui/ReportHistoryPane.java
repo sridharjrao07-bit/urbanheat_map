@@ -64,7 +64,7 @@ public class ReportHistoryPane extends VBox {
                   list.getItems().setAll(reports);
                   status.setText(reports.isEmpty() ? "No saved reports." : "");
                 });
-          } catch (Exception exception) {
+          } catch (java.sql.SQLException exception) {
             LOGGER.log(Level.WARNING, "Unable to load report history", exception);
             Platform.runLater(
                 () ->

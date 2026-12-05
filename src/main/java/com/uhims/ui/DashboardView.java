@@ -1,11 +1,23 @@
 package com.uhims.ui;
 
-import com.uhims.dao.*;
-import com.uhims.model.*;
-import com.uhims.service.*;
+import com.uhims.dao.LocationDAO;
+import com.uhims.dao.ReadingDAO;
+import com.uhims.dao.ReportDAO;
+import com.uhims.model.HeatAnalysisResult;
+import com.uhims.model.ReadingSource;
+import com.uhims.model.TemperatureReading;
+import com.uhims.model.User;
+import com.uhims.service.HeatCalculatorService;
+import com.uhims.service.PdfReportService;
+import com.uhims.service.WeatherApiService;
 import java.nio.file.Path;
-import java.time.*;
-import java.util.*;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -13,10 +25,20 @@ import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 import javafx.scene.web.WebView;
-import javafx.stage.*;
+import javafx.stage.FileChooser;
+import javafx.stage.Stage;
 import javafx.util.Duration;
 
 public class DashboardView {
@@ -57,40 +79,46 @@ public class DashboardView {
     boolean canWrite = "admin".equals(currentUser.role());
     pdf.setDisable(!canWrite);
     weather.setDisable(!canWrite);
-    analyze.setOnAction(e -> analyze());
-    reload.setOnAction(e -> load(true));
-    pdf.setOnAction(e -> export());
-    weather.setOnAction(e -> fetchWeather());
-    date.setOnAction(e -> load(true));
-    slot.setOnAction(e -> analyze());
-    table.getColumns().add(column("Site", x -> x.location().name()));
-    table.getColumns().add(column("Temperature °C", x -> fmt(x.temperatureC())));
-    table.getColumns().add(column("UHI °C", x -> fmt(x.uhi())));
+    analyze.setOnAction(event -> analyze());
+    reload.setOnAction(event -> load(true));
+    pdf.setOnAction(event -> export());
+    weather.setOnAction(event -> fetchWeather());
+    date.setOnAction(event -> load(true));
+    slot.setOnAction(event -> analyze());
+    table.getColumns().add(column("Site", result -> result.location().name()));
+    table.getColumns().add(column("Temperature °C", result -> fmt(result.temperatureC())));
+    table.getColumns().add(column("UHI °C", result -> fmt(result.uhi())));
     table
         .getColumns()
         .add(
             column(
                 "UHI contribution",
-                x ->
-                    x.uhi() == null
+                result ->
+                    result.uhi() == null
                         ? "Unavailable"
-                        : fmt(HeatCalculatorService.uhiContribution(x.uhi()))));
+                        : fmt(HeatCalculatorService.uhiContribution(result.uhi()))));
     table
         .getColumns()
-        .add(column("Zone", x -> x.location().reference() ? "Reference (baseline)" : x.zone()));
+        .add(
+            column(
+                "Zone",
+                result -> result.location().reference() ? "Reference (baseline)" : result.zone()));
     table
         .getColumns()
         .add(
             column(
                 "Priority score",
-                x -> x.priority() == null ? "Unavailable" : Integer.toString(x.roundedPriority())));
+                result ->
+                    result.priority() == null
+                        ? "Unavailable"
+                        : Integer.toString(result.roundedPriority())));
     table.getColumns().add(column("Action tier", HeatAnalysisResult::tier));
     table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
     table
         .getSelectionModel()
         .selectedItemProperty()
         .addListener(
-            (o, old, selected) -> {
+            (observable, oldItem, selected) -> {
               if (selected != null)
                 simulator.getChildren().setAll(new SimulatorPane(selected).getChildren());
             });
@@ -107,18 +135,19 @@ public class DashboardView {
             new Tab("Locations", new LocationManagerPane(canWrite)),
             new Tab("Collect readings", new CollectionPane(canWrite)),
             new Tab("Report history", new ReportHistoryPane()));
-    tabs.getTabs().forEach(t -> t.setClosable(false));
+    tabs.getTabs().forEach(tab -> tab.setClosable(false));
     PauseTransition resizeMap = new PauseTransition(Duration.millis(200));
     resizeMap.setOnFinished(
-        e ->
+        event ->
             web.getEngine()
                 .executeScript("if(window.invalidateHeatMapSize) window.invalidateHeatMapSize()"));
     tabs.getSelectionModel()
         .selectedItemProperty()
         .addListener(
-            (o, old, selected) -> {
-              if (selected == map) resizeMap.playFromStart();
-              if (selected == dayNight && !sites.isEmpty()) trend.configure(sites, date.getValue());
+            (observable, oldTab, selectedTab) -> {
+              if (selectedTab == map) resizeMap.playFromStart();
+              if (selectedTab == dayNight && !sites.isEmpty())
+                trend.configure(sites, date.getValue());
             });
 
     VBox root =
@@ -135,10 +164,10 @@ public class DashboardView {
 
   private TableColumn<HeatAnalysisResult, Object> column(
       String name, Function<HeatAnalysisResult, Object> value) {
-    TableColumn<HeatAnalysisResult, Object> c = new TableColumn<>(name);
-    c.setCellValueFactory(
+    TableColumn<HeatAnalysisResult, Object> tableColumn = new TableColumn<>(name);
+    tableColumn.setCellValueFactory(
         cell -> new javafx.beans.property.ReadOnlyObjectWrapper<>(value.apply(cell.getValue())));
-    return c;
+    return tableColumn;
   }
 
   private void load(boolean reportActivity) {
@@ -185,8 +214,8 @@ public class DashboardView {
                   analyze();
                   if (reportActivity) notice("Reloaded readings for " + selectedDate + ".");
                 });
-          } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Unable to reload dashboard readings", e);
+          } catch (java.sql.SQLException exception) {
+            LOGGER.log(Level.WARNING, "Unable to reload dashboard readings", exception);
             Platform.runLater(
                 () -> {
                   if (requestId != loadRequestId) return;
@@ -267,12 +296,15 @@ public class DashboardView {
         previousId == null
             ? null
             : snapshot.sites().stream()
-                .filter(x -> x.location().id() == previousId)
+                .filter(result -> result.location().id() == previousId)
                 .findFirst()
                 .orElse(null);
     if (toSelect == null)
       toSelect =
-          snapshot.sites().stream().filter(x -> !x.location().reference()).findFirst().orElse(null);
+          snapshot.sites().stream()
+              .filter(result -> !result.location().reference())
+              .findFirst()
+              .orElse(null);
     if (toSelect != null) table.getSelectionModel().select(toSelect);
   }
 
@@ -301,8 +333,8 @@ public class DashboardView {
             new ReportDAO().save(day, selectedSlot, snap, "Exported PDF snapshot");
             Platform.runLater(
                 () -> status.setText("PDF exported and matching snapshot metadata saved."));
-          } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Unable to export PDF report", e);
+          } catch (java.io.IOException | java.sql.SQLException exception) {
+            LOGGER.log(Level.WARNING, "Unable to export PDF report", exception);
             Platform.runLater(() -> notice("PDF export failed. Check the application log."));
           }
         });
@@ -353,8 +385,8 @@ public class DashboardView {
                           + warning);
                   load(false);
                 });
-          } catch (Exception e) {
-            LOGGER.log(Level.WARNING, "Unable to fetch or save Open-Meteo readings", e);
+          } catch (java.sql.SQLException | RuntimeException exception) {
+            LOGGER.log(Level.WARNING, "Unable to fetch or save Open-Meteo readings", exception);
             Platform.runLater(
                 () ->
                     notice(

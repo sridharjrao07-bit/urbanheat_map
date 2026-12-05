@@ -3,11 +3,19 @@ package com.uhims.ui;
 import com.uhims.model.Location;
 import com.uhims.service.HeatCalculatorService;
 import com.uhims.service.TrendChartService;
-import java.time.*;
-import java.util.*;
-import javafx.scene.chart.*;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
+import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import javafx.scene.chart.CategoryAxis;
+import javafx.scene.chart.LineChart;
+import javafx.scene.chart.NumberAxis;
+import javafx.scene.chart.XYChart;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 
 public class TrendChartPane extends VBox {
@@ -33,7 +41,7 @@ public class TrendChartPane extends VBox {
             return null;
           }
         });
-    selected.valueProperty().addListener((o, old, value) -> draw());
+    selected.valueProperty().addListener((observable, oldLocation, location) -> draw());
     getChildren().addAll(new Label("Observed comparison site:"), selected, chartHolder);
   }
 
@@ -42,7 +50,7 @@ public class TrendChartPane extends VBox {
     date = day;
     List<Location> choices =
         sites.stream()
-            .filter(s -> !s.location().reference())
+            .filter(site -> !site.location().reference())
             .map(HeatCalculatorService.Site::location)
             .toList();
     selected.getItems().setAll(choices);
@@ -67,10 +75,10 @@ public class TrendChartPane extends VBox {
       chartHolder.getChildren().add(empty);
       return;
     }
-    CategoryAxis x = new CategoryAxis();
-    NumberAxis y = new NumberAxis();
-    y.setForceZeroInRange(false);
-    LineChart<String, Number> chart = new LineChart<>(x, y);
+    CategoryAxis categoryAxis = new CategoryAxis();
+    NumberAxis temperatureAxis = new NumberAxis();
+    temperatureAxis.setForceZeroInRange(false);
+    LineChart<String, Number> chart = new LineChart<>(categoryAxis, temperatureAxis);
     chart.setMinHeight(320);
     chart.setAnimated(false);
     chart.setCreateSymbols(true);
@@ -127,17 +135,18 @@ public class TrendChartPane extends VBox {
   private void addContiguousSegments(
       LineChart<String, Number> chart, Double[] values, String styleClass) {
     String[] slots = {"Morning", "Afternoon", "Night"};
-    for (int i = 0; i < values.length; ) {
-      while (i < values.length && values[i] == null) i++;
-      if (i == values.length) break;
-      int end = i;
-      while (end + 1 < values.length && values[end + 1] != null) end++;
+    for (int segmentStart = 0; segmentStart < values.length; ) {
+      while (segmentStart < values.length && values[segmentStart] == null) segmentStart++;
+      if (segmentStart == values.length) break;
+      int segmentEnd = segmentStart;
+      while (segmentEnd + 1 < values.length && values[segmentEnd + 1] != null) segmentEnd++;
       XYChart.Series<String, Number> segment = new XYChart.Series<>();
-      for (int j = i; j <= end; j++) segment.getData().add(new XYChart.Data<>(slots[j], values[j]));
+      for (int categoryIndex = segmentStart; categoryIndex <= segmentEnd; categoryIndex++)
+        segment.getData().add(new XYChart.Data<>(slots[categoryIndex], values[categoryIndex]));
       segment
           .nodeProperty()
           .addListener(
-              (o, oldNode, node) -> {
+              (observable, oldNode, node) -> {
                 if (node != null && !node.getStyleClass().contains(styleClass))
                   node.getStyleClass().add(styleClass);
                 if (node != null) node.setStyle(lineStyle(styleClass));
@@ -146,14 +155,14 @@ public class TrendChartPane extends VBox {
         point
             .nodeProperty()
             .addListener(
-                (o, oldNode, node) -> {
+                (observable, oldNode, node) -> {
                   String symbolClass = styleClass + "-symbol";
                   if (node != null && !node.getStyleClass().contains(symbolClass))
                     node.getStyleClass().add(symbolClass);
                   if (node != null) node.setStyle(symbolStyle(styleClass));
                 });
       chart.getData().add(segment);
-      i = end + 1;
+      segmentStart = segmentEnd + 1;
     }
   }
 
@@ -183,14 +192,14 @@ public class TrendChartPane extends VBox {
     domain
         .nodeProperty()
         .addListener(
-            (o, oldNode, node) -> {
+            (observable, oldNode, node) -> {
               if (node != null) node.setStyle("-fx-opacity: 0;");
             });
     for (XYChart.Data<String, Number> point : domain.getData())
       point
           .nodeProperty()
           .addListener(
-              (o, oldNode, node) -> {
+              (observable, oldNode, node) -> {
                 if (node != null) node.setStyle("-fx-opacity: 0;");
               });
     chart.getData().add(domain);

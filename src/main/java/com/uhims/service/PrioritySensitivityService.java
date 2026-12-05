@@ -33,7 +33,7 @@ public final class PrioritySensitivityService {
         variant[component] *= 1 + change;
         double total = 0;
         for (double weight : variant) total += weight;
-        for (int i = 0; i < variant.length; i++) variant[i] /= total;
+        for (int index = 0; index < variant.length; index++) variant[index] /= total;
         HeatCalculatorService.PriorityWeights weights =
             new HeatCalculatorService.PriorityWeights(
                 variant[0], variant[1], variant[2], variant[3], variant[4]);
