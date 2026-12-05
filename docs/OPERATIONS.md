@@ -82,10 +82,10 @@ See [the research analysis guide](../analysis/README.md), [the methodology](CITY
 
 ## Verification and troubleshooting
 
-Run formatting, Checkstyle, and the unit suite:
+Run formatting, Checkstyle, the unit suite, and create the JaCoCo report at `target/site/jacoco/`:
 
 ```powershell
-mvn -B spotless:check test
+mvn -B spotless:check verify
 ```
 
 The GitHub Actions workflow creates an empty PostGIS database, migrates it through V1–V9, and separately migrates an upgrade database through V6 before applying the remaining versions. It also exercises table-scoped RLS and DAO integration checks.

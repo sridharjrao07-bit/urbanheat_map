@@ -3,6 +3,9 @@
 # Bengaluru Urban Heat Monitor
 
 [![Java CI](https://github.com/sridharjrao07-bit/urbanheat_map/actions/workflows/ci.yml/badge.svg)](https://github.com/sridharjrao07-bit/urbanheat_map/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/sridharjrao07-bit/urbanheat_map/actions/workflows/codeql.yml/badge.svg)](https://github.com/sridharjrao07-bit/urbanheat_map/actions/workflows/codeql.yml)
+[![Dependabot](https://img.shields.io/badge/Dependabot-enabled-025E8C?logo=dependabot)](.github/dependabot.yml)
+[![JaCoCo report](https://img.shields.io/badge/coverage-JaCoCo%20artifact-25A162?logo=jacoco)](https://github.com/sridharjrao07-bit/urbanheat_map/actions/workflows/ci.yml)
 
 Bengaluru Urban Heat Monitor is a JavaFX desktop application for comparing temperatures at monitored sites against a time-matched green reference baseline. A separate Python pipeline explores Landsat surface temperature at city scale. The desktop app maps measured or modeled points; it does not interpolate a continuous temperature surface.
 

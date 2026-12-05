@@ -1,7 +1,7 @@
 # Engineering Backlog Progress
 
-Iteration: 17
-Current task: T17 — README, operations guide, and consistent project name (DONE)
+Iteration: 18
+Current task: T18 — JaCoCo, Dependabot, CodeQL, and badges (DONE)
 
 | ID | Status | Summary |
 |---|---|---|
@@ -22,7 +22,7 @@ Current task: T17 — README, operations guide, and consistent project name (DON
 | T15 | PARTIAL | Eight Flyway migrations and empty/upgrade CI paths are configured; running them against PostGIS remains unverified because Docker is unavailable in this session. |
 | T16 | PARTIAL | Compose, automatic migrations/seeding, and interactive --create-admin are implemented; containers could not be started because Docker Desktop's daemon is unavailable. |
 | T17 | DONE | Replaced the long README with overview/quickstart/architecture/limitations; moved procedures to OPERATIONS.md and unified the display name. |
-| T18 | TODO | Add coverage and security tooling to CI. |
+| T18 | DONE | JaCoCo generates an artifact, Dependabot checks Maven/actions weekly, CodeQL scans Java, and README badges link to these checks. |
 
 ## Iteration 1 details
 
@@ -156,6 +156,14 @@ Current task: T17 — README, operations guide, and consistent project name (DON
 - The README now contains a short overview, Docker quick start, Mermaid architecture, current real and synthetic result summaries, and explicit limitations. Remote database setup, Flyway adoption, collection, and verification procedures moved to `docs/OPERATIONS.md`. Maven metadata and PDF title now use the same product name as both JavaFX windows: “Bengaluru Urban Heat Monitor.”
 - Verification: `git diff --check` passed. `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 54 tests, 0 failures, 0 errors, and 4 skipped database integration tests.
 - Next task: T18 — add JaCoCo, Dependabot, and CodeQL to CI.
+
+## Iteration 18 details
+
+- Status: DONE.
+- Files changed for T18: `pom.xml`, `.github/workflows/ci.yml`, new `.github/workflows/codeql.yml`, new `.github/dependabot.yml`, `README.md`, `docs/OPERATIONS.md`, `PROGRESS.md`.
+- JaCoCo 0.8.16 instruments tests and writes HTML/XML reports; CI publishes the report artifact. Dependabot checks Maven and GitHub Actions weekly. CodeQL Action v4 builds and scans Java on pushes, pull requests, and a weekly schedule. README badges link to CI, CodeQL, Dependabot configuration, and the JaCoCo artifact workflow.
+- Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:check verify` passed with 54 tests, 0 failures, 0 errors, and 4 skipped database integration tests. JaCoCo generated `target/site/jacoco/index.html` and `jacoco.xml`; line coverage was 35.0% (no minimum threshold is configured). `git diff --check` passed. Cloud CodeQL/Dependabot runs await the next GitHub Actions event.
+- Backlog implementation finished. T15 and T16 remain partial pending execution against a running PostGIS/Docker engine.
 
 ## Iteration 2 details
 
