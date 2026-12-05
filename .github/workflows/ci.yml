@@ -24,7 +24,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      SUPABASE_DB_URL: jdbc:postgresql://localhost:5432/uhims?sslmode=disable
+      SUPABASE_DB_URL: jdbc:postgresql://localhost:5432/uhims_upgrade?sslmode=disable
       SUPABASE_DB_USER: uhims
       SUPABASE_DB_PASSWORD: uhims
     steps:
@@ -36,18 +36,26 @@ jobs:
           cache: maven
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
-      - name: Initialize isolated PostGIS database
+      - name: Create isolated migration databases and desktop role
         run: |
-          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -f schema.sql
-          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -f seed.sql
-          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -f migration_003_integrity_and_rls.sql
-          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -c "INSERT INTO public.users(username,password_hash,role) VALUES ('ci-admin','test-only-hash','admin')"
-          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -c "CREATE ROLE uhims_app_test NOLOGIN; CREATE ROLE uhims_denied_test NOLOGIN; GRANT USAGE ON SCHEMA public, extensions TO uhims_app_test; GRANT SELECT ON public.users TO uhims_app_test; GRANT SELECT, INSERT, UPDATE, DELETE ON public.locations TO uhims_app_test; GRANT SELECT, INSERT ON public.temperature_readings, public.analysis_reports TO uhims_app_test; GRANT USAGE, SELECT ON SEQUENCE public.locations_location_id_seq, public.temperature_readings_reading_id_seq, public.analysis_reports_report_id_seq TO uhims_app_test; GRANT USAGE ON SCHEMA public TO uhims_denied_test; GRANT SELECT ON public.locations TO uhims_denied_test"
-          sed 's/REPLACE_WITH_SUPABASE_DB_USER/uhims_app_test/g' migration_004_desktop_role_policies.sql > /tmp/migration_004_ci.sql
-          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 -f /tmp/migration_004_ci.sql
+          PGPASSWORD=uhims psql -h localhost -U uhims -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE uhims_app_test LOGIN PASSWORD 'uhims'; CREATE ROLE uhims_denied_test NOLOGIN"
+          PGPASSWORD=uhims createdb -h localhost -U uhims uhims_fresh
+          PGPASSWORD=uhims createdb -h localhost -U uhims uhims_upgrade
+      - name: Migrate clean database and upgrade from version 6
+        run: |
+          mvn -B flyway:migrate -Dflyway.url=jdbc:postgresql://localhost:5432/uhims_fresh -Dflyway.user=uhims -Dflyway.password=uhims -Dflyway.placeholders.desktopRole=uhims_app_test
+          mvn -B flyway:migrate -Dflyway.url=jdbc:postgresql://localhost:5432/uhims_upgrade -Dflyway.user=uhims -Dflyway.password=uhims -Dflyway.target=6 -Dflyway.placeholders.desktopRole=uhims_app_test
+          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims_upgrade -v ON_ERROR_STOP=1 -f seed.sql
+          mvn -B flyway:migrate -Dflyway.url=jdbc:postgresql://localhost:5432/uhims_upgrade -Dflyway.user=uhims -Dflyway.password=uhims -Dflyway.placeholders.desktopRole=uhims_app_test
+          for database in uhims_fresh uhims_upgrade; do
+            PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -v ON_ERROR_STOP=1 -f seed.sql
+            PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -v ON_ERROR_STOP=1 -c "INSERT INTO public.users(username,password_hash,role) VALUES ('ci-admin','test-only-hash','admin') ON CONFLICT (username) DO NOTHING; GRANT USAGE ON SCHEMA public, extensions TO uhims_app_test; GRANT SELECT ON public.users TO uhims_app_test; GRANT SELECT, INSERT, UPDATE ON public.locations TO uhims_app_test; GRANT SELECT, INSERT ON public.temperature_readings, public.analysis_reports TO uhims_app_test; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO uhims_app_test; GRANT USAGE ON SCHEMA public TO uhims_denied_test; GRANT SELECT ON public.locations TO uhims_denied_test"
+            migration_count=$(PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -tAc "SELECT count(*) FROM public.flyway_schema_history WHERE success AND version = '8'")
+            test "$migration_count" = "1"
+          done
       - name: Verify table-scoped RLS policies
         run: |
-          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 <<'SQL'
+          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims_upgrade -v ON_ERROR_STOP=1 <<'SQL'
           SET ROLE uhims_app_test;
           DO $body$
           BEGIN
@@ -67,7 +75,7 @@ jobs:
           $body$;
           RESET ROLE;
           SQL
-          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims -v ON_ERROR_STOP=1 <<'SQL'
+          PGPASSWORD=uhims psql -h localhost -U uhims -d uhims_upgrade -v ON_ERROR_STOP=1 <<'SQL'
           BEGIN;
           SET ROLE uhims_app_test;
           INSERT INTO public.temperature_readings(location_id,temperature_c,recorded_at,time_slot,source)

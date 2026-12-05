@@ -1,7 +1,7 @@
 # Engineering Backlog Progress
 
-Iteration: 14
-Current task: T14 — soft-delete locations and audit changes (DONE)
+Iteration: 15
+Current task: T15 — adopt Flyway migrations (PARTIAL)
 
 | ID | Status | Summary |
 |---|---|---|
@@ -19,7 +19,7 @@ Current task: T14 — soft-delete locations and audit changes (DONE)
 | T12 | DONE | DAO constructors accept an injectable connection provider and retain application-default constructors. |
 | T13 | DONE | Unknown usernames receive a dummy BCrypt check; stale and excess lockout entries are evicted; DB calls run outside locks. |
 | T14 | DONE | Locations are archived without cascading history deletion; active queries exclude them and DB triggers write append-only audit entries. |
-| T15 | TODO | Adopt Flyway migrations. |
+| T15 | PARTIAL | Eight Flyway migrations and empty/upgrade CI paths are configured; running them against PostGIS remains unverified because Docker is unavailable in this session. |
 | T16 | TODO | Add local PostGIS compose and explicit admin creation. |
 | T17 | TODO | Restructure README and unify project naming. |
 | T18 | TODO | Add coverage and security tooling to CI. |
@@ -132,6 +132,14 @@ Current task: T14 — soft-delete locations and audit changes (DONE)
 - Locations now have `archived_at`; the UI and DAO archive instead of deleting, physical deletion and unarchiving are rejected, and the reading FK restricts deletes. Location creation/update/archive events create append-only audit records. Location lists, analysis, exports, and nearest-reference lookup ignore archived locations.
 - Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 52 tests, 0 failures, 0 errors, and 4 skipped database integration tests. The archive DAO test verified the parameterized UPDATE path. SQL trigger behavior still requires running migration 007 against PostGIS.
 - Next task: T15 — adopt Flyway migrations.
+
+## Iteration 15 details
+
+- Status: PARTIAL.
+- Files changed for T15: `pom.xml`, new `src/main/resources/db/migration/V1__baseline_schema.sql` through `V8__desktop_role_policies.sql`, `.github/workflows/ci.yml`, `README.md`; removed root `schema.sql` and the unversioned `migration_00x.sql` files; `PROGRESS.md`.
+- Added Flyway Maven support and a versioned migration chain. CI creates a clean PostGIS database and a second database migrated first through version 6 and then upgraded to the latest version; it asserts V8 is recorded in both.
+- Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 52 tests, 0 failures, 0 errors, and 4 skipped database integration tests. Maven resolved the Flyway plugin. SQL migrations were not executed locally because Docker Desktop's PostGIS daemon was unavailable; CI will execute them after push.
+- Next task: T16 — add local PostGIS compose and explicit admin creation.
 
 ## Iteration 2 details
 
