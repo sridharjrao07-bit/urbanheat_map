@@ -14,8 +14,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
+import java.util.logging.Logger;
 
 public final class HeatCalculatorService {
+  private static final Logger LOGGER = Logger.getLogger(HeatCalculatorService.class.getName());
   public static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
   private static final Duration BASELINE_TOLERANCE = loadBaselineTolerance();
   private static final PriorityWeights WEIGHTS = PriorityWeights.load();
@@ -79,28 +82,49 @@ public final class HeatCalculatorService {
 
     private static PriorityWeights load() {
       try (var input = HeatCalculatorService.class.getResourceAsStream("/priority.properties")) {
-        if (input == null) return defaults();
-        var properties = new java.util.Properties();
-        properties.load(input);
-        PriorityWeights weights =
-            new PriorityWeights(
-                Double.parseDouble(properties.getProperty("uhi")),
-                Double.parseDouble(properties.getProperty("vegetation")),
-                Double.parseDouble(properties.getProperty("builtUp")),
-                Double.parseDouble(properties.getProperty("road")),
-                Double.parseDouble(properties.getProperty("traffic")));
-        if (!Double.isFinite(weights.sum())
-            || weights.sum() <= 0
-            || List.of(
-                    weights.uhi, weights.vegetation, weights.builtUp, weights.road, weights.traffic)
-                .stream()
-                .anyMatch(weight -> !Double.isFinite(weight) || weight < 0)) {
-          throw new IllegalArgumentException("Priority weights must be finite and non-negative.");
+        if (input == null) {
+          LOGGER.warning(
+              "Priority weights unavailable: /priority.properties was not found; using defaults.");
+          return defaults();
         }
-        return weights.normalized();
-      } catch (Exception ignored) {
+        var properties = new Properties();
+        properties.load(input);
+        return loadPriorityWeights(properties);
+      } catch (java.io.IOException exception) {
+        LOGGER.warning(
+            "Priority weights could not be read: " + exception.getMessage() + "; using defaults.");
         return defaults();
       }
+    }
+  }
+
+  static PriorityWeights loadPriorityWeights(Properties properties) {
+    try {
+      String[] names = {"uhi", "vegetation", "builtUp", "road", "traffic"};
+      double[] values = new double[names.length];
+      for (int index = 0; index < names.length; index++) {
+        String value = properties.getProperty(names[index]);
+        if (value == null || value.isBlank())
+          throw new IllegalArgumentException("Missing priority weight: " + names[index]);
+        try {
+          values[index] = Double.parseDouble(value);
+        } catch (NumberFormatException exception) {
+          throw new IllegalArgumentException(
+              "Invalid number for priority weight '" + names[index] + "': " + value, exception);
+        }
+      }
+      PriorityWeights weights =
+          new PriorityWeights(values[0], values[1], values[2], values[3], values[4]);
+      if (!Double.isFinite(weights.sum())
+          || weights.sum() <= 0
+          || java.util.Arrays.stream(values)
+              .anyMatch(weight -> !Double.isFinite(weight) || weight < 0))
+        throw new IllegalArgumentException(
+            "Priority weights must be finite, non-negative, and non-zero in total.");
+      return weights.normalized();
+    } catch (IllegalArgumentException exception) {
+      LOGGER.warning("Invalid priority weights: " + exception.getMessage() + "; using defaults.");
+      return PriorityWeights.defaults();
     }
   }
 

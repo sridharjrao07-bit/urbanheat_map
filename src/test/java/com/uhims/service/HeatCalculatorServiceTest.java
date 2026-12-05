@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.uhims.model.*;
 import java.time.*;
 import java.util.*;
+import java.util.logging.*;
 import org.junit.jupiter.api.Test;
 
 class HeatCalculatorServiceTest {
@@ -29,6 +30,66 @@ class HeatCalculatorServiceTest {
     assertEquals("Moderate", HeatCalculatorService.zone(2));
     assertEquals("High", HeatCalculatorService.zone(4));
     assertEquals("Very High", HeatCalculatorService.zone(6));
+  }
+
+  @Test
+  void malformedPriorityWeightLogsReasonAndFallsBack() {
+    Properties properties = weightsProperties("invalid", "0.30", "0.15", "0.10", "0.10");
+    assertPriorityWeightFallback(properties, "Invalid number for priority weight 'uhi'");
+  }
+
+  @Test
+  void negativePriorityWeightLogsReasonAndFallsBack() {
+    Properties properties = weightsProperties("-0.35", "0.30", "0.15", "0.10", "0.10");
+    assertPriorityWeightFallback(properties, "finite, non-negative");
+  }
+
+  @Test
+  void missingPriorityWeightLogsReasonAndFallsBack() {
+    assertPriorityWeightFallback(new Properties(), "Missing priority weight: uhi");
+  }
+
+  private Properties weightsProperties(
+      String uhi, String vegetation, String builtUp, String road, String traffic) {
+    Properties properties = new Properties();
+    properties.setProperty("uhi", uhi);
+    properties.setProperty("vegetation", vegetation);
+    properties.setProperty("builtUp", builtUp);
+    properties.setProperty("road", road);
+    properties.setProperty("traffic", traffic);
+    return properties;
+  }
+
+  private void assertPriorityWeightFallback(Properties properties, String reason) {
+    Logger logger = Logger.getLogger(HeatCalculatorService.class.getName());
+    List<LogRecord> records = new ArrayList<>();
+    Handler handler =
+        new Handler() {
+          @Override
+          public void publish(LogRecord record) {
+            records.add(record);
+          }
+
+          @Override
+          public void flush() {}
+
+          @Override
+          public void close() {}
+        };
+    logger.addHandler(handler);
+    try {
+      assertEquals(
+          HeatCalculatorService.PriorityWeights.defaults(),
+          HeatCalculatorService.loadPriorityWeights(properties));
+    } finally {
+      logger.removeHandler(handler);
+    }
+    assertTrue(
+        records.stream()
+            .anyMatch(
+                record ->
+                    record.getLevel().intValue() >= Level.WARNING.intValue()
+                        && record.getMessage().contains(reason)));
   }
 
   @Test

@@ -12,7 +12,7 @@ Current task: T1 — time-matched UHI (DONE)
 | T5 | DONE | Corrected the PDF title to “Urban Heat Island Screening — Bengaluru” and added an exact text assertion. |
 | T6 | DONE | Replaced analysis provenance strings with sealed Observed/Unavailable baseline results and retained rendered wording. |
 | T7 | DONE | Split selection, baseline calculation, scoring, and warning logic into helpers; site metadata warnings use a single ID map. |
-| T8 | TODO | Warn when priority weights fall back to defaults. |
+| T8 | DONE | Invalid, missing, or unreadable priority weights now log a WARNING with the fallback reason. |
 | T9 | TODO | Add ReadingSource and AreaType enums. |
 | T10 | TODO | Tighten Java style rules and clean naming/catches. |
 | T11 | TODO | Single-site nearest-reference query and spatial index. |
@@ -75,6 +75,14 @@ Current task: T1 — time-matched UHI (DONE)
 - Tests verify both result variants and the final suite preserves rendered baseline text.
 - Verification: `mvn -B spotless:apply spotless:check test` passed with 40 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
 - Next task: T7 — split analysis into pure helpers and optimize site lookup.
+
+## Iteration 8 details
+
+- Status: DONE.
+- Files changed for T8: `src/main/java/com/uhims/service/HeatCalculatorService.java`, `src/test/java/com/uhims/service/HeatCalculatorServiceTest.java`, `PROGRESS.md`.
+- Priority-weight parsing is testable with supplied properties and logs a WARNING with a reason before using defaults. Added coverage for malformed, negative, and missing values; each case verifies the fallback and warning.
+- Verification: `mvn -B spotless:apply spotless:check test` passed with 43 tests, 0 failures, 0 errors, and 3 skipped database integration tests. Test output includes WARNING entries for all three fallback reasons.
+- Next task: T9 — introduce reading-source and area-type enums.
 
 ## Iteration 2 details
 
