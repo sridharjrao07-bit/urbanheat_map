@@ -267,6 +267,36 @@ class HeatCalculatorServiceTest {
   }
 
   @Test
+  void oneTwoAndThreeReferenceSitesAreNeverScoredAgainstTheirOwnBaseline() {
+    LocalDate date = LocalDate.of(2025, 8, 15);
+    Instant time = date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    for (int referenceCount = 1; referenceCount <= 3; referenceCount++) {
+      List<HeatCalculatorService.Site> sites = new ArrayList<>();
+      for (int index = 1; index <= referenceCount; index++) {
+        sites.add(
+            new HeatCalculatorService.Site(
+                loc(index, true, 50, 20, 10, 10),
+                List.of(new TemperatureReading(index, 20 + index * 5, time, "Manual"))));
+      }
+      sites.add(
+          new HeatCalculatorService.Site(
+              loc(10, false, 50, 20, 10, 10),
+              List.of(new TemperatureReading(10, 35, time, "Manual"))));
+
+      var analysis =
+          HeatCalculatorService.analyze(
+              sites, date, HeatCalculatorService.Slot.Afternoon, time.plusSeconds(1));
+
+      for (int index = 0; index < referenceCount; index++) {
+        var result = analysis.sites().get(index);
+        assertNull(result.uhi(), "reference count=" + referenceCount);
+        assertNull(result.priority(), "reference count=" + referenceCount);
+        assertEquals("Reference (baseline)", result.zone(), "reference count=" + referenceCount);
+      }
+    }
+  }
+
+  @Test
   void unavailableBaselineDoesNotSubstituteZero() {
     var site = new HeatCalculatorService.Site(loc(4, false, 10, 60, 20, 40), List.of());
     var a =
