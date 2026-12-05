@@ -118,6 +118,7 @@ class HeatCalculatorServiceTest {
             siteTime.plus(Duration.ofMinutes(1)));
 
     assertEquals(24, analysis.baseline());
+    assertInstanceOf(BaselineResult.Observed.class, analysis.baselineResult());
     assertEquals(5, analysis.sites().get(1).uhi());
     assertNotNull(analysis.sites().get(1).priority());
   }
@@ -353,7 +354,7 @@ class HeatCalculatorServiceTest {
             HeatCalculatorService.Slot.Afternoon,
             d.atTime(15, 0).atZone(HeatCalculatorService.ZONE).toInstant());
     assertNull(a.baseline());
-    assertTrue(a.provenance().startsWith("Unavailable"));
+    assertInstanceOf(BaselineResult.Unavailable.class, a.baselineResult());
   }
 
   @Test

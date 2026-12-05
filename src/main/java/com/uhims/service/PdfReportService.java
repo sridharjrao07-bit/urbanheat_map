@@ -43,7 +43,10 @@ public class PdfReportService {
               "Illustrative project thresholds. Point-based monitored readings; not a continuous heat surface or citywide estimate."));
       document.add(
           new Paragraph(
-              "Baseline: " + analysis.provenance() + " | T_ref: " + format(analysis.baseline())));
+              "Baseline: "
+                  + analysis.baselineResult().displayText()
+                  + " | T_ref: "
+                  + format(analysis.baseline())));
       document.add(
           new Paragraph(
               "Reference sites contribute to the baseline and are not scored against it."));

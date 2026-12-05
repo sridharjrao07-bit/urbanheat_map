@@ -10,7 +10,7 @@ Current task: T1 — time-matched UHI (DONE)
 | T3 | DONE | Reference results now have unavailable UHI/priority and the explicit “Reference (baseline)” zone label. |
 | T4 | DONE | Added Seed/Synthetic sources; example readings are labeled and excluded from measured UHI analysis. |
 | T5 | DONE | Corrected the PDF title to “Urban Heat Island Screening — Bengaluru” and added an exact text assertion. |
-| T6 | TODO | Replace string baseline provenance with sealed interface. |
+| T6 | DONE | Replaced analysis provenance strings with sealed Observed/Unavailable baseline results and retained rendered wording. |
 | T7 | TODO | Split analysis into pure helpers and optimize site lookup. |
 | T8 | TODO | Warn when priority weights fall back to defaults. |
 | T9 | TODO | Add ReadingSource and AreaType enums. |
@@ -58,6 +58,15 @@ Current task: T1 — time-matched UHI (DONE)
 - Regression checks proved Seed CSV rows were rejected and Seed temperature incorrectly entered the baseline before the implementation.
 - Verification: `mvn -B spotless:apply spotless:check test` passed with 40 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
 - Next task: T5 — correct PDF title wording.
+
+## Iteration 6 details
+
+- Status: DONE.
+- Files changed for T6: `src/main/java/com/uhims/service/BaselineResult.java`, `src/main/java/com/uhims/service/HeatCalculatorService.java`, `src/main/java/com/uhims/ui/DashboardView.java`, `src/main/java/com/uhims/dao/ReportDAO.java`, `src/main/java/com/uhims/service/PdfReportService.java`, `src/test/java/com/uhims/service/HeatCalculatorServiceTest.java`, `PROGRESS.md`.
+- `Analysis` now carries the sealed `BaselineResult` type (`Observed` or `Unavailable(reason)`). UI/PDF rendering and report persistence use `displayText()`. No `provenance.startsWith(...)` checks remain.
+- Tests verify both result variants and the final suite preserves rendered baseline text.
+- Verification: `mvn -B spotless:apply spotless:check test` passed with 40 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
+- Next task: T7 — split analysis into pure helpers and optimize site lookup.
 
 ## Iteration 2 details
 

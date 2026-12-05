@@ -235,7 +235,7 @@ public class DashboardView {
         "Analysis for "
             + snapshot.analyzedDate()
             + " | Baseline: "
-            + snapshot.provenance()
+            + snapshot.baselineResult().displayText()
             + " | Coverage "
             + snapshot.coverage()
             + "/"
