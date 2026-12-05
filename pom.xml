@@ -5,6 +5,7 @@
   <groupId>com.uhims</groupId>
   <artifactId>urbanheat-map</artifactId>
   <version>1.0.0</version>
+  <name>Bengaluru Urban Heat Monitor</name>
 
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
