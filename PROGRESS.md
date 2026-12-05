@@ -9,7 +9,7 @@ Current task: T1 — time-matched UHI (DONE)
 | T2 | DONE | Removed the cross-period latest-reference fallback; baseline is unavailable when no selected-period reference matches within 30 minutes. |
 | T3 | DONE | Reference results now have unavailable UHI/priority and the explicit “Reference (baseline)” zone label. |
 | T4 | DONE | Added Seed/Synthetic sources; example readings are labeled and excluded from measured UHI analysis. |
-| T5 | TODO | Correct PDF title typo and test exact title. |
+| T5 | DONE | Corrected the PDF title to “Urban Heat Island Screening — Bengaluru” and added an exact text assertion. |
 | T6 | TODO | Replace string baseline provenance with sealed interface. |
 | T7 | TODO | Split analysis into pure helpers and optimize site lookup. |
 | T8 | TODO | Warn when priority weights fall back to defaults. |
@@ -41,6 +41,14 @@ Current task: T1 — time-matched UHI (DONE)
 - Removed obsolete PDF copy for the deleted cross-period fallback as part of the PDF correction.
 - Verification: `mvn -B spotless:apply spotless:check test` passed with 37 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
 - Next task: T4 — add Seed/Synthetic reading-source labels.
+
+## Iteration 5 details
+
+- Status: DONE.
+- Files changed for T5: `src/main/java/com/uhims/service/PdfReportService.java`, `src/test/java/com/uhims/service/PdfReportServiceTest.java`, `PROGRESS.md`.
+- The new exact-title assertion failed against the old “Association” title and passed after correction.
+- Verification: `mvn -B spotless:apply spotless:check test` passed with 40 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
+- Next task: T6 — replace string baseline provenance with a sealed interface.
 
 ## Iteration 4 details
 
