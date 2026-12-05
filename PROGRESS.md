@@ -1,7 +1,7 @@
 # Engineering Backlog Progress
 
-Iteration: 15
-Current task: T15 — adopt Flyway migrations (PARTIAL)
+Iteration: 16
+Current task: T16 — local PostGIS compose and explicit admin creation (PARTIAL)
 
 | ID | Status | Summary |
 |---|---|---|
@@ -20,7 +20,7 @@ Current task: T15 — adopt Flyway migrations (PARTIAL)
 | T13 | DONE | Unknown usernames receive a dummy BCrypt check; stale and excess lockout entries are evicted; DB calls run outside locks. |
 | T14 | DONE | Locations are archived without cascading history deletion; active queries exclude them and DB triggers write append-only audit entries. |
 | T15 | PARTIAL | Eight Flyway migrations and empty/upgrade CI paths are configured; running them against PostGIS remains unverified because Docker is unavailable in this session. |
-| T16 | TODO | Add local PostGIS compose and explicit admin creation. |
+| T16 | PARTIAL | Compose, automatic migrations/seeding, and interactive --create-admin are implemented; containers could not be started because Docker Desktop's daemon is unavailable. |
 | T17 | TODO | Restructure README and unify project naming. |
 | T18 | TODO | Add coverage and security tooling to CI. |
 
@@ -140,6 +140,14 @@ Current task: T15 — adopt Flyway migrations (PARTIAL)
 - Added Flyway Maven support and a versioned migration chain. CI creates a clean PostGIS database and a second database migrated first through version 6 and then upgraded to the latest version; it asserts V8 is recorded in both.
 - Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 52 tests, 0 failures, 0 errors, and 4 skipped database integration tests. Maven resolved the Flyway plugin. SQL migrations were not executed locally because Docker Desktop's PostGIS daemon was unavailable; CI will execute them after push.
 - Next task: T16 — add local PostGIS compose and explicit admin creation.
+
+## Iteration 16 details
+
+- Status: PARTIAL.
+- Files changed for T16: `docker-compose.yml`, `.env.example`, `docker/postgres/init/00-create-app-role.sh`, Flyway `V8__desktop_role_policies.sql` and new `V9__desktop_role_grants.sql`, `src/main/java/com/uhims/dao/UserDAO.java`, new `AdminProvisioner.java` and `AdminCreationCli.java`, `MainApp.java`, new `AdminProvisionerTest.java`, `.github/workflows/ci.yml`, `README.md`, `PROGRESS.md`.
+- Compose provisions PostGIS, waits for it, applies Flyway V1–V9, then loads illustrative seed data. The `--create-admin` CLI prompt requires a 12+ character password and confirmation, stores BCrypt only, and has no default admin password. The app role has explicit insert privileges for this command.
+- Verification: `docker compose --env-file .env.example config` passed. `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 54 tests, 0 failures, 0 errors, and 4 skipped database integration tests. Docker commands could not start containers because Docker Desktop's Linux engine pipe is missing; bash syntax validation also could not run because bash/WSL is unavailable.
+- Next task: T17 — restructure README, architecture, operations, and naming.
 
 ## Iteration 2 details
 

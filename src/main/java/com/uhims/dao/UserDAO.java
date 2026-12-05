@@ -36,4 +36,15 @@ public class UserDAO {
       }
     }
   }
+
+  public void createAdmin(String username, String passwordHash) throws SQLException {
+    try (Connection connection = connectionProvider.open();
+        PreparedStatement statement =
+            connection.prepareStatement(
+                "INSERT INTO public.users(username, password_hash, role) VALUES (?, ?, 'admin')")) {
+      statement.setString(1, username);
+      statement.setString(2, passwordHash);
+      statement.executeUpdate();
+    }
+  }
 }

@@ -50,7 +50,7 @@ jobs:
           for database in uhims_fresh uhims_upgrade; do
             PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -v ON_ERROR_STOP=1 -f seed.sql
             PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -v ON_ERROR_STOP=1 -c "INSERT INTO public.users(username,password_hash,role) VALUES ('ci-admin','test-only-hash','admin') ON CONFLICT (username) DO NOTHING; GRANT USAGE ON SCHEMA public, extensions TO uhims_app_test; GRANT SELECT ON public.users TO uhims_app_test; GRANT SELECT, INSERT, UPDATE ON public.locations TO uhims_app_test; GRANT SELECT, INSERT ON public.temperature_readings, public.analysis_reports TO uhims_app_test; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO uhims_app_test; GRANT USAGE ON SCHEMA public TO uhims_denied_test; GRANT SELECT ON public.locations TO uhims_denied_test"
-            migration_count=$(PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -tAc "SELECT count(*) FROM public.flyway_schema_history WHERE success AND version = '8'")
+            migration_count=$(PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -tAc "SELECT count(*) FROM public.flyway_schema_history WHERE success AND version = '9'")
             test "$migration_count" = "1"
           done
       - name: Verify table-scoped RLS policies
