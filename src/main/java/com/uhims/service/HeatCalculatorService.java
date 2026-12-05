@@ -18,6 +18,7 @@ import java.util.Map;
 public final class HeatCalculatorService {
   public static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
   public static final Duration MAX_BASELINE_AGE = Duration.ofHours(24);
+  private static final Duration BASELINE_TOLERANCE = loadBaselineTolerance();
   private static final PriorityWeights WEIGHTS = PriorityWeights.load();
 
   private HeatCalculatorService() {}
@@ -190,7 +191,79 @@ public final class HeatCalculatorService {
             .toList();
     Double baseline = null;
     String provenance = "Unavailable: no eligible reference reading";
-    if (!references.isEmpty()) {
+    Map<Long, Double> siteUhi = new HashMap<>();
+    List<Double> pairedBaselines = new ArrayList<>();
+    List<Site> urbanSites = sites.stream().filter(site -> !site.location().reference()).toList();
+    boolean hasUrbanMeasurements =
+        urbanSites.stream().anyMatch(site -> averages.containsKey(site.location().id()));
+    if (hasUrbanMeasurements) {
+      for (Site urban : urbanSites) {
+        List<TemperatureReading> urbanReadings =
+            urban.readings().stream()
+                .filter(reading -> !isModelled(reading))
+                .filter(reading -> observationDate(reading.recordedAt()).equals(date))
+                .filter(reading -> Slot.at(reading.recordedAt().atZone(ZONE).toLocalTime()) == slot)
+                .toList();
+        List<Double> deltas = new ArrayList<>();
+        for (TemperatureReading urbanReading : urbanReadings) {
+          List<Double> matchedReferences = new ArrayList<>();
+          for (Site reference : sites.stream().filter(s -> s.location().reference()).toList()) {
+            reference.readings().stream()
+                .filter(reading -> !isModelled(reading))
+                .filter(
+                    reading ->
+                        Math.abs(
+                                Duration.between(reading.recordedAt(), urbanReading.recordedAt())
+                                    .toMillis())
+                            <= BASELINE_TOLERANCE.toMillis())
+                .min(
+                    Comparator.comparingLong(
+                            (TemperatureReading reading) ->
+                                Math.abs(
+                                    Duration.between(
+                                            reading.recordedAt(), urbanReading.recordedAt())
+                                        .toMillis()))
+                        .thenComparing(TemperatureReading::recordedAt))
+                .ifPresent(reading -> matchedReferences.add(reading.temperatureC()));
+          }
+          if (!matchedReferences.isEmpty()) {
+            double matchedBaseline =
+                matchedReferences.stream().mapToDouble(Double::doubleValue).average().orElseThrow();
+            pairedBaselines.add(matchedBaseline);
+            deltas.add(urbanReading.temperatureC() - matchedBaseline);
+          }
+        }
+        if (!deltas.isEmpty())
+          siteUhi.put(
+              urban.location().id(),
+              deltas.stream().mapToDouble(Double::doubleValue).average().orElseThrow());
+      }
+      if (!pairedBaselines.isEmpty()) {
+        baseline =
+            pairedBaselines.stream().mapToDouble(Double::doubleValue).average().orElseThrow();
+        provenance =
+            "Nearest reference readings within "
+                + BASELINE_TOLERANCE.toMinutes()
+                + " minutes (equal weight by reference site)";
+      } else {
+        boolean staleReferenceExists =
+            sites.stream()
+                .filter(site -> site.location().reference())
+                .flatMap(site -> site.readings().stream())
+                .filter(reading -> !isModelled(reading))
+                .anyMatch(
+                    reading ->
+                        Duration.between(reading.recordedAt(), now).compareTo(MAX_BASELINE_AGE)
+                            > 0);
+        provenance =
+            "Unavailable: no reference reading within "
+                + BASELINE_TOLERANCE.toMinutes()
+                + " minutes"
+                + (staleReferenceExists
+                    ? "; latest eligible reference reading is older than 24 h"
+                    : "");
+      }
+    } else if (!references.isEmpty()) {
       baseline =
           references.stream()
               .mapToDouble(site -> averages.get(site.location().id()))
@@ -234,9 +307,16 @@ public final class HeatCalculatorService {
       Double temperature = displayedTemperatures.get(site.location().id());
       Double measuredTemperature = averages.get(site.location().id());
       Double uhi =
-          baseline == null || measuredTemperature == null ? null : measuredTemperature - baseline;
+          hasUrbanMeasurements && !site.location().reference()
+              ? siteUhi.get(site.location().id())
+              : baseline == null || measuredTemperature == null
+                  ? null
+                  : measuredTemperature - baseline;
       Double score =
-          baseline == null || measuredTemperature == null || site.location().reference()
+          baseline == null
+                  || measuredTemperature == null
+                  || uhi == null
+                  || site.location().reference()
               ? null
               : priority(uhi, site.location());
       int rounded = score == null ? 0 : roundedPriority(score);
@@ -332,9 +412,9 @@ public final class HeatCalculatorService {
     if (meanUhi != null && meanUhi < 0)
       spatialWarnings.add(
           "Monitored non-reference sites average cooler than the green reference baseline; check data source and coverage before interpretation.");
-    if (provenance.startsWith("Unavailable: latest eligible reference"))
+    if (provenance.contains("older than 24 h"))
       spatialWarnings.add(
-          "Reference fallback is older than 24 hours; baseline, UHI, and priority scores are unavailable until a fresh reference reading is recorded.");
+          "Reference reading is older than 24 hours; baseline, UHI, and priority scores are unavailable until a fresh reference reading is recorded.");
     return new Analysis(
         date,
         List.copyOf(results),
@@ -367,5 +447,18 @@ public final class HeatCalculatorService {
         };
     Instant periodEnd = nextDay.atTime(endTime).atZone(ZONE).toInstant().minusNanos(1);
     return periodEnd.isAfter(now) ? now : periodEnd;
+  }
+
+  private static Duration loadBaselineTolerance() {
+    try (var input = HeatCalculatorService.class.getResourceAsStream("/priority.properties")) {
+      if (input == null) return Duration.ofMinutes(30);
+      var properties = new java.util.Properties();
+      properties.load(input);
+      long minutes = Long.parseLong(properties.getProperty("baselineToleranceMinutes", "30"));
+      if (minutes < 0) throw new IllegalArgumentException("Baseline tolerance cannot be negative.");
+      return Duration.ofMinutes(minutes);
+    } catch (Exception ignored) {
+      return Duration.ofMinutes(30);
+    }
   }
 }

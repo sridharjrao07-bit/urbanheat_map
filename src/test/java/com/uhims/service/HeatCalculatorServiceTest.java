@@ -72,6 +72,85 @@ class HeatCalculatorServiceTest {
   }
 
   @Test
+  void siteReadingWithoutReferenceWithinThirtyMinutesHasUnavailableUhiAndPriority() {
+    LocalDate date = LocalDate.of(2025, 8, 15);
+    Instant morning = date.atTime(8, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    Instant afternoon = date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    var reference =
+        new HeatCalculatorService.Site(
+            loc(1, true, 70, 10, 5, 20), List.of(new TemperatureReading(1, 24, morning, "Manual")));
+    var urban =
+        new HeatCalculatorService.Site(
+            loc(2, false, 10, 60, 20, 80),
+            List.of(new TemperatureReading(2, 29, afternoon, "Manual")));
+
+    var analysis =
+        HeatCalculatorService.analyze(
+            List.of(reference, urban),
+            date,
+            HeatCalculatorService.Slot.Afternoon,
+            afternoon.plus(Duration.ofMinutes(5)));
+
+    assertNull(analysis.sites().get(1).uhi());
+    assertNull(analysis.sites().get(1).priority());
+    assertEquals("Unavailable", analysis.sites().get(1).tier());
+  }
+
+  @Test
+  void matchedReferenceWithinThirtyMinutesProducesUhi() {
+    LocalDate date = LocalDate.of(2025, 8, 15);
+    Instant referenceTime = date.atTime(13, 45).atZone(HeatCalculatorService.ZONE).toInstant();
+    Instant siteTime = date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    var reference =
+        new HeatCalculatorService.Site(
+            loc(1, true, 70, 10, 5, 20),
+            List.of(new TemperatureReading(1, 24, referenceTime, "Manual")));
+    var urban =
+        new HeatCalculatorService.Site(
+            loc(2, false, 10, 60, 20, 80),
+            List.of(new TemperatureReading(2, 29, siteTime, "Manual")));
+
+    var analysis =
+        HeatCalculatorService.analyze(
+            List.of(reference, urban),
+            date,
+            HeatCalculatorService.Slot.Afternoon,
+            siteTime.plus(Duration.ofMinutes(1)));
+
+    assertEquals(24, analysis.baseline());
+    assertEquals(5, analysis.sites().get(1).uhi());
+    assertNotNull(analysis.sites().get(1).priority());
+  }
+
+  @Test
+  void multipleReferenceReadingsUseTheNearestTimestamp() {
+    LocalDate date = LocalDate.of(2025, 8, 15);
+    Instant earlier = date.atTime(13, 40).atZone(HeatCalculatorService.ZONE).toInstant();
+    Instant nearest = date.atTime(13, 55).atZone(HeatCalculatorService.ZONE).toInstant();
+    Instant siteTime = date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    var reference =
+        new HeatCalculatorService.Site(
+            loc(1, true, 70, 10, 5, 20),
+            List.of(
+                new TemperatureReading(1, 20, earlier, "Manual"),
+                new TemperatureReading(1, 27, nearest, "Manual")));
+    var urban =
+        new HeatCalculatorService.Site(
+            loc(2, false, 10, 60, 20, 80),
+            List.of(new TemperatureReading(2, 30, siteTime, "Manual")));
+
+    var analysis =
+        HeatCalculatorService.analyze(
+            List.of(reference, urban),
+            date,
+            HeatCalculatorService.Slot.Afternoon,
+            siteTime.plus(Duration.ofMinutes(1)));
+
+    assertEquals(27, analysis.baseline());
+    assertEquals(3, analysis.sites().get(1).uhi());
+  }
+
+  @Test
   void analysisRetainsSharedOpenMeteoGridWarningsForTheReport() {
     LocalDate date = LocalDate.of(2025, 8, 15);
     Instant time = date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
