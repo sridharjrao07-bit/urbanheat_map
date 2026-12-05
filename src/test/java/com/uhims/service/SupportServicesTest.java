@@ -80,6 +80,28 @@ class SupportServicesTest {
   }
 
   @Test
+  void csvImportPreservesSeedSource(@TempDir Path tmp) throws Exception {
+    Path csv = tmp.resolve("seed.csv");
+    Files.writeString(
+        csv,
+        "location_code,recorded_at,temperature_c,source\n"
+            + "A,2025-08-15T08:00:00+05:30,26.0,Seed\n");
+    Location location = new Location(1, "A", "Site", 12, 77, "Residential", false, 20, 50, 15, 60);
+    List<TemperatureReading> saved = new ArrayList<>();
+    var result =
+        new CsvImportService()
+            .importFile(
+                csv,
+                List.of(location),
+                reading -> {
+                  saved.add(reading);
+                  return 1;
+                });
+    assertEquals(1, result.imported());
+    assertEquals("Seed", saved.get(0).source());
+  }
+
+  @Test
   void partialWeatherResultsKeepSuccessCoverage() {
     Location l = new Location(1, "A", "A", 12, 77, "Residential", false, 20, 50, 15, 60);
     var good =

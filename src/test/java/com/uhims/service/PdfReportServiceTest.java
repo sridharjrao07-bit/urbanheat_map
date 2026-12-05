@@ -75,4 +75,31 @@ class PdfReportServiceTest {
     }
     assertTrue(text.contains("cooler than the green reference baseline"));
   }
+
+  @Test
+  void pdfLabelsSeedReadingsAsIllustrativeNotMeasured(@TempDir Path temp) throws Exception {
+    LocalDate date = LocalDate.of(2025, 8, 15);
+    Instant at = date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    Location location =
+        new Location(21, "S", "Sample", 12, 77, "Residential", false, 20, 50, 15, 60);
+    var analysis =
+        HeatCalculatorService.analyze(
+            List.of(
+                new HeatCalculatorService.Site(
+                    location, List.of(new TemperatureReading(21, 29, at, "Seed")))),
+            date,
+            HeatCalculatorService.Slot.Afternoon,
+            at.plusSeconds(1));
+    Path pdf = temp.resolve("seed.pdf");
+    new PdfReportService().export(pdf, date, HeatCalculatorService.Slot.Afternoon, analysis);
+    PdfReader reader = new PdfReader(Files.readAllBytes(pdf));
+    String text;
+    try {
+      text = new PdfTextExtractor(reader).getTextFromPage(1);
+    } finally {
+      reader.close();
+    }
+    assertTrue(text.contains("Seed"));
+    assertTrue(text.contains("illustrative examples, not measurements"));
+  }
 }

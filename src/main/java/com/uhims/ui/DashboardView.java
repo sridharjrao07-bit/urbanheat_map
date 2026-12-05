@@ -247,6 +247,14 @@ public class DashboardView {
             + fmt(snapshot.meanUhi())
             + " °C | hottest "
             + (snapshot.hottest() == null ? "Unavailable" : snapshot.hottest().location().name())
+            + " | sources: "
+            + (snapshot.dataSources().isEmpty()
+                ? "Unavailable"
+                : String.join(", ", snapshot.dataSources()))
+            + (snapshot.dataSources().stream()
+                    .anyMatch(source -> source.equals("Seed") || source.equals("Synthetic"))
+                ? " (illustrative examples; not measurements)"
+                : "")
             + (snapshot.spatialWarnings().isEmpty()
                 ? ""
                 : " | data-quality warning: " + String.join(" ", snapshot.spatialWarnings())));

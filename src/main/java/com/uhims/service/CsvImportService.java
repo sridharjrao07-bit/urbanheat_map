@@ -106,7 +106,7 @@ public class CsvImportService {
     if (!Double.isFinite(temperature))
       throw new IllegalArgumentException("Temperature must be finite");
     String source = hasSource ? values[3].trim() : "CSV";
-    if (!Set.of("Manual", "Open-Meteo API", "CSV").contains(source)) {
+    if (!Set.of("Manual", "Open-Meteo API", "CSV", "Seed", "Synthetic").contains(source)) {
       throw new IllegalArgumentException("Unknown source");
     }
     String modelGridCell = hasGridCell ? values[4].trim() : null;

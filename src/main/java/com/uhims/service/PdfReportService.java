@@ -65,6 +65,12 @@ public class PdfReportService {
             new Paragraph(
                 "Open-Meteo values are gridded model estimates, not field observations. Sites returned at the same model grid center share a modeled input; their temperature difference does not resolve site-scale UHI."));
       }
+      if (analysis.dataSources().stream()
+          .anyMatch(source -> source.equals("Seed") || source.equals("Synthetic"))) {
+        document.add(
+            new Paragraph(
+                "Seed and synthetic readings are illustrative examples, not measurements; they are excluded from baseline, UHI, and priority calculations."));
+      }
       for (String warning : analysis.spatialWarnings()) document.add(new Paragraph(warning));
       document.add(
           new Paragraph(
