@@ -40,6 +40,7 @@ class PdfReportServiceTest {
     }
     assertTrue(text.contains("31.00"));
     assertTrue(text.contains("6.00"));
+    assertTrue(text.contains("Urban Heat Island Screening — Bengaluru"));
     assertTrue(text.contains("Nearest reference readings within 30 minutes"));
     assertTrue(
         text.contains("Reference sites contribute to the baseline and are not scored against it."));
