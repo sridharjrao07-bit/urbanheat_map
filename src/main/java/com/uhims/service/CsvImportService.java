@@ -4,6 +4,7 @@ import com.opencsv.CSVReader;
 import com.opencsv.exceptions.CsvValidationException;
 import com.uhims.dao.ReadingWriter;
 import com.uhims.model.Location;
+import com.uhims.model.ReadingSource;
 import com.uhims.model.TemperatureReading;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -105,10 +106,8 @@ public class CsvImportService {
     double temperature = Double.parseDouble(values[2].trim());
     if (!Double.isFinite(temperature))
       throw new IllegalArgumentException("Temperature must be finite");
-    String source = hasSource ? values[3].trim() : "CSV";
-    if (!Set.of("Manual", "Open-Meteo API", "CSV", "Seed", "Synthetic").contains(source)) {
-      throw new IllegalArgumentException("Unknown source");
-    }
+    ReadingSource source =
+        hasSource ? ReadingSource.fromLabel(values[3].trim()) : ReadingSource.CSV;
     String modelGridCell = hasGridCell ? values[4].trim() : null;
     if (modelGridCell != null && modelGridCell.isEmpty()) modelGridCell = null;
     return new ParsedRow(

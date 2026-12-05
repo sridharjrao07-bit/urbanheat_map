@@ -252,7 +252,10 @@ public class DashboardView {
                 ? "Unavailable"
                 : String.join(", ", snapshot.dataSources()))
             + (snapshot.dataSources().stream()
-                    .anyMatch(source -> source.equals("Seed") || source.equals("Synthetic"))
+                    .anyMatch(
+                        source ->
+                            source.equals(ReadingSource.SEED.label())
+                                || source.equals(ReadingSource.SYNTHETIC.label()))
                 ? " (illustrative examples; not measurements)"
                 : "")
             + (snapshot.spatialWarnings().isEmpty()

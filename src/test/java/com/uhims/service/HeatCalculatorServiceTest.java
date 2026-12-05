@@ -280,7 +280,7 @@ class HeatCalculatorServiceTest {
     assertEquals(31, analysis.sites().get(1).temperatureC());
     assertNull(analysis.baseline());
     assertNull(analysis.sites().get(1).uhi());
-    assertTrue(analysis.dataSources().contains("Seed"));
+    assertTrue(analysis.dataSources().contains(ReadingSource.SEED.label()));
     assertTrue(analysis.spatialWarnings().stream().anyMatch(w -> w.contains("illustrative")));
   }
 

@@ -1,6 +1,7 @@
 package com.uhims.dao;
 
 import com.uhims.config.DatabaseConnection;
+import com.uhims.model.AreaType;
 import com.uhims.model.Location;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -45,7 +46,7 @@ public class LocationDAO {
         result.getString(3),
         result.getDouble(4),
         result.getDouble(5),
-        result.getString(6),
+        AreaType.fromLabel(result.getString(6)),
         result.getBoolean(7),
         result.getDouble(8),
         result.getDouble(9),
@@ -74,7 +75,7 @@ public class LocationDAO {
       statement.setString(2, location.name());
       statement.setDouble(3, location.latitude());
       statement.setDouble(4, location.longitude());
-      statement.setString(5, location.areaType());
+      statement.setString(5, location.areaType().label());
       statement.setBoolean(6, location.reference());
       statement.setDouble(7, location.vegetation());
       statement.setDouble(8, location.builtUp());

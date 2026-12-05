@@ -2,6 +2,7 @@ package com.uhims.service;
 
 import com.uhims.model.HeatAnalysisResult;
 import com.uhims.model.Location;
+import com.uhims.model.ReadingSource;
 import com.uhims.model.TemperatureReading;
 import java.time.Duration;
 import java.time.Instant;
@@ -222,12 +223,16 @@ public final class HeatCalculatorService {
     HeatAnalysisResult hottest =
         monitored.stream().max(Comparator.comparing(result -> result.temperatureC())).orElse(null);
     List<String> sources =
-        selected.readings().stream().map(TemperatureReading::source).distinct().sorted().toList();
+        selected.readings().stream()
+            .map(reading -> reading.source().label())
+            .distinct()
+            .sorted()
+            .toList();
     Map<Long, Site> sitesById = new HashMap<>();
     sites.forEach(site -> sitesById.put(site.location().id(), site));
     Map<String, java.util.Set<String>> locationsByGridCell = new HashMap<>();
     selected.readings().stream()
-        .filter(reading -> "Open-Meteo API".equals(reading.source()))
+        .filter(reading -> reading.source() == ReadingSource.OPEN_METEO_API)
         .filter(reading -> reading.modelGridCell() != null && !reading.modelGridCell().isBlank())
         .forEach(
             reading ->
@@ -256,7 +261,7 @@ public final class HeatCalculatorService {
           "Seed and synthetic readings are illustrative examples, not measurements; they are excluded from baseline, UHI, and priority calculations.");
     Map<Double, java.util.Set<String>> legacyTemperatures = new HashMap<>();
     selected.readings().stream()
-        .filter(reading -> "Open-Meteo API".equals(reading.source()))
+        .filter(reading -> reading.source() == ReadingSource.OPEN_METEO_API)
         .filter(reading -> reading.modelGridCell() == null || reading.modelGridCell().isBlank())
         .forEach(
             reading -> {
@@ -458,12 +463,11 @@ public final class HeatCalculatorService {
   }
 
   private static boolean isModelled(TemperatureReading reading) {
-    return "Open-Meteo API".equalsIgnoreCase(reading.source());
+    return reading.source() == ReadingSource.OPEN_METEO_API;
   }
 
   private static boolean isIllustrative(TemperatureReading reading) {
-    return "Seed".equalsIgnoreCase(reading.source())
-        || "Synthetic".equalsIgnoreCase(reading.source());
+    return reading.source() == ReadingSource.SEED || reading.source() == ReadingSource.SYNTHETIC;
   }
 
   private static boolean isNonMeasured(TemperatureReading reading) {

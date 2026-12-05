@@ -13,7 +13,7 @@ Current task: T1 — time-matched UHI (DONE)
 | T6 | DONE | Replaced analysis provenance strings with sealed Observed/Unavailable baseline results and retained rendered wording. |
 | T7 | DONE | Split selection, baseline calculation, scoring, and warning logic into helpers; site metadata warnings use a single ID map. |
 | T8 | DONE | Invalid, missing, or unreadable priority weights now log a WARNING with the fallback reason. |
-| T9 | TODO | Add ReadingSource and AreaType enums. |
+| T9 | DONE | Added typed ReadingSource and AreaType enums with database labels; updated models, persistence, CSV, UI, and analysis. |
 | T10 | TODO | Tighten Java style rules and clean naming/catches. |
 | T11 | TODO | Single-site nearest-reference query and spatial index. |
 | T12 | TODO | Inject database connections into DAOs. |
@@ -57,6 +57,14 @@ Current task: T1 — time-matched UHI (DONE)
 - Extracted reading selection, baseline calculation, site scoring, and metric-related warnings into focused helpers. Replaced repeated site-ID stream searches in model-grid warning construction with a single lookup map. Test sources were not changed for this behavior-preserving refactor.
 - Verification: `mvn -B spotless:apply spotless:check test` passed with 40 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
 - Next task: T8 — warn when priority weights fall back to defaults.
+
+## Iteration 9 details
+
+- Status: DONE.
+- Files changed for T9: new `ReadingSource.java` and `AreaType.java`; typed `TemperatureReading` and `Location`; updated reading/location DAOs, CSV import, weather service, heat/trend analysis, location editor, collection pane, dashboard, PDF, enum tests; `PROGRESS.md`.
+- Enum labels exactly match the PostgreSQL values, including `Open-Meteo API`, `IT Corridor`, and `Green/Reference`. Compatibility constructors map existing string inputs into validated enums; persistence writes enum labels.
+- Verification: `mvn -B spotless:apply spotless:check test` passed with 44 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
+- Next task: T10 — tighten Java style rules and naming/catch usage.
 
 ## Iteration 4 details
 

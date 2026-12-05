@@ -4,10 +4,28 @@ import java.time.Instant;
 import java.util.Objects;
 
 public record TemperatureReading(
-    long locationId, double temperatureC, Instant recordedAt, String source, String modelGridCell) {
+    long locationId,
+    double temperatureC,
+    Instant recordedAt,
+    ReadingSource source,
+    String modelGridCell) {
   public TemperatureReading(
       long locationId, double temperatureC, Instant recordedAt, String source) {
+    this(locationId, temperatureC, recordedAt, ReadingSource.fromLabel(source), null);
+  }
+
+  public TemperatureReading(
+      long locationId, double temperatureC, Instant recordedAt, ReadingSource source) {
     this(locationId, temperatureC, recordedAt, source, null);
+  }
+
+  public TemperatureReading(
+      long locationId,
+      double temperatureC,
+      Instant recordedAt,
+      String source,
+      String modelGridCell) {
+    this(locationId, temperatureC, recordedAt, ReadingSource.fromLabel(source), modelGridCell);
   }
 
   public TemperatureReading {
@@ -16,7 +34,6 @@ public record TemperatureReading(
     Objects.requireNonNull(recordedAt, "Recorded time is required");
     if (recordedAt.isAfter(Instant.now()))
       throw new IllegalArgumentException("Recorded time cannot be in the future");
-    if (source == null || source.isBlank())
-      throw new IllegalArgumentException("Reading source is required");
+    Objects.requireNonNull(source, "Reading source is required");
   }
 }

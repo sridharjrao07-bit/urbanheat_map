@@ -4,6 +4,7 @@ import com.opencsv.CSVWriter;
 import com.uhims.dao.LocationDAO;
 import com.uhims.dao.ReadingDAO;
 import com.uhims.model.Location;
+import com.uhims.model.ReadingSource;
 import com.uhims.model.TemperatureReading;
 import com.uhims.service.CsvImportService;
 import com.uhims.service.HeatCalculatorService;
@@ -106,7 +107,10 @@ public class CollectionPane extends VBox {
       double value = Double.parseDouble(temperature.getText());
       TemperatureReading reading =
           new TemperatureReading(
-              selected.id(), value, local.atZone(HeatCalculatorService.ZONE).toInstant(), "Manual");
+              selected.id(),
+              value,
+              local.atZone(HeatCalculatorService.ZONE).toInstant(),
+              ReadingSource.MANUAL);
       UiExecutor.execute(
           () -> {
             try {

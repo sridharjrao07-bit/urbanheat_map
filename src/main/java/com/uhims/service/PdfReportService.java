@@ -7,6 +7,7 @@ import com.lowagie.text.Paragraph;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import com.uhims.model.HeatAnalysisResult;
+import com.uhims.model.ReadingSource;
 import com.uhims.model.Recommendation;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -63,13 +64,16 @@ public class PdfReportService {
                   + (analysis.dataSources().isEmpty()
                       ? "Unavailable"
                       : String.join(", ", analysis.dataSources()))));
-      if (analysis.dataSources().contains("Open-Meteo API")) {
+      if (analysis.dataSources().contains(ReadingSource.OPEN_METEO_API.label())) {
         document.add(
             new Paragraph(
                 "Open-Meteo values are gridded model estimates, not field observations. Sites returned at the same model grid center share a modeled input; their temperature difference does not resolve site-scale UHI."));
       }
       if (analysis.dataSources().stream()
-          .anyMatch(source -> source.equals("Seed") || source.equals("Synthetic"))) {
+          .anyMatch(
+              source ->
+                  source.equals(ReadingSource.SEED.label())
+                      || source.equals(ReadingSource.SYNTHETIC.label()))) {
         document.add(
             new Paragraph(
                 "Seed and synthetic readings are illustrative examples, not measurements; they are excluded from baseline, UHI, and priority calculations."));
