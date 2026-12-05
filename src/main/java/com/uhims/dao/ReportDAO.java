@@ -1,6 +1,5 @@
 package com.uhims.dao;
 
-import com.uhims.config.DatabaseConnection;
 import com.uhims.model.HeatAnalysisResult;
 import com.uhims.service.HeatCalculatorService;
 import java.sql.Connection;
@@ -13,6 +12,16 @@ import java.sql.Types;
 import java.time.LocalDate;
 
 public class ReportDAO {
+  private final ConnectionProvider connectionProvider;
+
+  public ReportDAO() {
+    this(ConnectionProvider.applicationDefault());
+  }
+
+  public ReportDAO(ConnectionProvider connectionProvider) {
+    this.connectionProvider = java.util.Objects.requireNonNull(connectionProvider);
+  }
+
   public long save(
       LocalDate date,
       HeatCalculatorService.Slot slot,
@@ -21,7 +30,7 @@ public class ReportDAO {
       throws SQLException {
     String query =
         "INSERT INTO analysis_reports(selected_date,selected_slot,reference_temp_c,baseline_provenance,hottest_location_id,hottest_location_name,max_uhi,avg_city_temp,site_coverage,notes) VALUES(?,?::reading_time_slot,?,?,?,?,?,?,?,?) RETURNING report_id";
-    try (Connection connection = DatabaseConnection.open();
+    try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(query)) {
       statement.setDate(1, Date.valueOf(date));
       statement.setString(2, slot.name());
@@ -60,7 +69,7 @@ public class ReportDAO {
       String coverage) {}
 
   public java.util.List<ReportRecord> history() throws SQLException {
-    try (Connection connection = DatabaseConnection.open();
+    try (Connection connection = connectionProvider.open();
         PreparedStatement statement =
             connection.prepareStatement(
                 "SELECT report_id,generated_at,selected_date,selected_slot::text,hottest_location_name,site_coverage FROM analysis_reports ORDER BY generated_at DESC");

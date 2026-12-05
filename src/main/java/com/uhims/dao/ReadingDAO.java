@@ -1,6 +1,5 @@
 package com.uhims.dao;
 
-import com.uhims.config.DatabaseConnection;
 import com.uhims.model.AreaType;
 import com.uhims.model.Location;
 import com.uhims.model.ReadingSource;
@@ -21,6 +20,16 @@ import java.util.List;
 import java.util.Map;
 
 public class ReadingDAO implements ReadingWriter {
+  private final ConnectionProvider connectionProvider;
+
+  public ReadingDAO() {
+    this(ConnectionProvider.applicationDefault());
+  }
+
+  public ReadingDAO(ConnectionProvider connectionProvider) {
+    this.connectionProvider = java.util.Objects.requireNonNull(connectionProvider);
+  }
+
   private static final ZoneId ZONE = HeatCalculatorService.ZONE;
   private static final String INSERT_READING =
       """
@@ -38,7 +47,7 @@ public class ReadingDAO implements ReadingWriter {
                 FROM public.temperature_readings
                 WHERE temperature_c BETWEEN -10 AND 60 AND recorded_at <= now()
                 """;
-    try (Connection connection = DatabaseConnection.open();
+    try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(sql);
         ResultSet result = statement.executeQuery()) {
       return result.next() && result.getDate(1) != null ? result.getDate(1).toLocalDate() : null;
@@ -75,7 +84,7 @@ public class ReadingDAO implements ReadingWriter {
                 """;
     Map<Long, Location> locations = new HashMap<>();
     Map<Long, List<TemperatureReading>> readings = new HashMap<>();
-    try (Connection connection = DatabaseConnection.open();
+    try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(sql)) {
       statement.setTimestamp(1, Timestamp.from(start));
       statement.setTimestamp(2, Timestamp.from(end));
@@ -125,7 +134,7 @@ public class ReadingDAO implements ReadingWriter {
 
   @Override
   public int add(TemperatureReading reading) throws SQLException {
-    try (Connection connection = DatabaseConnection.open();
+    try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(INSERT_READING)) {
       bindReading(statement, reading);
       return statement.executeUpdate();
@@ -135,7 +144,7 @@ public class ReadingDAO implements ReadingWriter {
   @Override
   public int addAll(List<TemperatureReading> readings) throws SQLException {
     if (readings.isEmpty()) return 0;
-    try (Connection connection = DatabaseConnection.open()) {
+    try (Connection connection = connectionProvider.open()) {
       connection.setAutoCommit(false);
       try (PreparedStatement statement = connection.prepareStatement(INSERT_READING)) {
         int inserted = 0;
@@ -192,7 +201,7 @@ public class ReadingDAO implements ReadingWriter {
                 ) nearest
                 """;
     Map<Long, LocationDAO.ReferenceDistance> nearest = new HashMap<>();
-    try (Connection connection = DatabaseConnection.open();
+    try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(sql);
         ResultSet result = statement.executeQuery()) {
       while (result.next()) {
@@ -214,7 +223,7 @@ public class ReadingDAO implements ReadingWriter {
                 WHERE r.temperature_c BETWEEN -10 AND 60 AND r.recorded_at <= now()
                 ORDER BY r.recorded_at, l.code
                 """;
-    try (Connection connection = DatabaseConnection.open();
+    try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(sql);
         ResultSet result = statement.executeQuery()) {
       List<String[]> rows = new ArrayList<>();
