@@ -9,7 +9,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 public class LocationDAO {
@@ -30,11 +29,29 @@ public class LocationDAO {
   }
 
   public Optional<ReferenceDistance> nearestReference(long locationId) throws SQLException {
-    return new ReadingDAO()
-        .nearestReferences().entrySet().stream()
-            .filter(entry -> entry.getKey() == locationId)
-            .map(Map.Entry::getValue)
-            .findFirst();
+    String sql =
+        """
+                SELECT reference.location_id, reference.name,
+                       ST_Distance(site.geom, reference.geom) / 1000.0 AS distance_km
+                FROM public.locations site
+                CROSS JOIN LATERAL (
+                  SELECT candidate.location_id, candidate.name, candidate.geom
+                  FROM public.locations candidate
+                  WHERE candidate.is_reference AND candidate.location_id <> site.location_id
+                  ORDER BY site.geom <-> candidate.geom
+                  LIMIT 1
+                ) reference
+                WHERE site.location_id = ?
+                """;
+    try (Connection connection = DatabaseConnection.open();
+        PreparedStatement statement = connection.prepareStatement(sql)) {
+      statement.setLong(1, locationId);
+      try (ResultSet result = statement.executeQuery()) {
+        if (!result.next()) return Optional.empty();
+        return Optional.of(
+            new ReferenceDistance(result.getLong(1), result.getString(2), result.getDouble(3)));
+      }
+    }
   }
 
   public record ReferenceDistance(long locationId, String name, double distanceKm) {}

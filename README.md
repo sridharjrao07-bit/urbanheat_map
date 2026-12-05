@@ -51,7 +51,7 @@ GROUP BY location_id, recorded_at
 HAVING count(*) > 1;
 ```
 
-Resolve returned duplicate groups from their source records, then run `migration_001_reading_dedup.sql`, `migration_002_model_grid_cell.sql`, `migration_003_integrity_and_rls.sql`, and `migration_005_seed_synthetic_sources.sql` in the SQL Editor. Migration 001 refuses to discard observations and creates the uniqueness guarantee used by inserts. Migration 003 rejects new invalid readings and enables RLS. Migration 005 adds the `Seed` and `Synthetic` source labels. Review and correct legacy out-of-range rows separately.
+Resolve returned duplicate groups from their source records, then run `migration_001_reading_dedup.sql`, `migration_002_model_grid_cell.sql`, `migration_003_integrity_and_rls.sql`, `migration_005_seed_synthetic_sources.sql`, and `migration_006_nearest_reference_gist.sql` in the SQL Editor. Migration 001 refuses to discard observations and creates the uniqueness guarantee used by inserts. Migration 003 rejects new invalid readings and enables RLS. Migration 005 adds the `Seed` and `Synthetic` source labels. Migration 006 adds the spatial index used by single-site nearest-reference lookups. Review and correct legacy out-of-range rows separately.
 
 Provision a first admin from a trusted local Java environment that has the jBCrypt dependency. Generate a BCrypt hash (never use a shipped default password) with `BCrypt.hashpw(password, BCrypt.gensalt(12))`, then insert it in the SQL Editor:
 

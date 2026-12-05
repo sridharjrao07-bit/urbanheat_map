@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS public.locations (
  vegetation_pct NUMERIC(5,2) NOT NULL CHECK(vegetation_pct BETWEEN 0 AND 100), built_up_pct NUMERIC(5,2) NOT NULL CHECK(built_up_pct BETWEEN 0 AND 100), road_coverage_pct NUMERIC(5,2) NOT NULL CHECK(road_coverage_pct BETWEEN 0 AND 100), traffic_density NUMERIC(5,2) NOT NULL CHECK(traffic_density BETWEEN 0 AND 100),
  CONSTRAINT locations_land_use_pct_check CHECK(vegetation_pct+built_up_pct+road_coverage_pct<=100),
  CONSTRAINT locations_reference_area_type CHECK(is_reference = (area_type = 'Green/Reference')));
+CREATE INDEX IF NOT EXISTS locations_geom_gist_idx ON public.locations USING GIST (geom);
 CREATE OR REPLACE FUNCTION public.sync_location_geog() RETURNS trigger LANGUAGE plpgsql SET search_path = public, extensions AS $$ BEGIN NEW.geom := ST_SetSRID(ST_MakePoint(NEW.longitude::double precision,NEW.latitude::double precision),4326)::geography; RETURN NEW; END $$;
 DROP TRIGGER IF EXISTS locations_geog_sync ON public.locations;
 CREATE TRIGGER locations_geog_sync BEFORE INSERT OR UPDATE OF latitude,longitude ON public.locations FOR EACH ROW EXECUTE FUNCTION public.sync_location_geog();
