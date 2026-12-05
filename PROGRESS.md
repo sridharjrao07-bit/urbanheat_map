@@ -1,7 +1,7 @@
 # Engineering Backlog Progress
 
-Iteration: 13
-Current task: T13 — harden authentication timing and lockout handling (DONE)
+Iteration: 14
+Current task: T14 — soft-delete locations and audit changes (DONE)
 
 | ID | Status | Summary |
 |---|---|---|
@@ -18,7 +18,7 @@ Current task: T13 — harden authentication timing and lockout handling (DONE)
 | T11 | DONE | Single-site nearest-reference lookup uses a GIST-indexed spatial query; local PostGIS test is opt-in. |
 | T12 | DONE | DAO constructors accept an injectable connection provider and retain application-default constructors. |
 | T13 | DONE | Unknown usernames receive a dummy BCrypt check; stale and excess lockout entries are evicted; DB calls run outside locks. |
-| T14 | TODO | Soft-delete locations and add audit log. |
+| T14 | DONE | Locations are archived without cascading history deletion; active queries exclude them and DB triggers write append-only audit entries. |
 | T15 | TODO | Adopt Flyway migrations. |
 | T16 | TODO | Add local PostGIS compose and explicit admin creation. |
 | T17 | TODO | Restructure README and unify project naming. |
@@ -124,6 +124,14 @@ Current task: T13 — harden authentication timing and lockout handling (DONE)
 - Tests cover successful authentication/lockout, unknown-user password checks, stale-entry cleanup, capacity eviction, and BCrypt prefix compatibility.
 - Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 51 tests, 0 failures, 0 errors, and 4 skipped database integration tests.
 - Next task: T14 — soft-delete locations and add audit logging.
+
+## Iteration 14 details
+
+- Status: DONE.
+- Files changed for T14: `schema.sql`, new `migration_007_location_archive_audit.sql`, `migration_004_desktop_role_policies.sql`, `src/main/java/com/uhims/dao/LocationDAO.java`, `ReadingDAO.java`, `src/main/java/com/uhims/ui/LocationManagerPane.java`, `src/test/java/com/uhims/dao/LocationArchiveDaoTest.java`, `README.md`, `PROGRESS.md`.
+- Locations now have `archived_at`; the UI and DAO archive instead of deleting, physical deletion and unarchiving are rejected, and the reading FK restricts deletes. Location creation/update/archive events create append-only audit records. Location lists, analysis, exports, and nearest-reference lookup ignore archived locations.
+- Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 52 tests, 0 failures, 0 errors, and 4 skipped database integration tests. The archive DAO test verified the parameterized UPDATE path. SQL trigger behavior still requires running migration 007 against PostGIS.
+- Next task: T15 — adopt Flyway migrations.
 
 ## Iteration 2 details
 

@@ -26,7 +26,7 @@ public class LocationDAO {
         """
                 SELECT location_id, code, name, latitude, longitude, area_type::text, is_reference,
                        vegetation_pct, built_up_pct, road_coverage_pct, traffic_density
-                FROM public.locations ORDER BY name
+                FROM public.locations WHERE archived_at IS NULL ORDER BY name
                 """;
     try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(sql);
@@ -46,11 +46,12 @@ public class LocationDAO {
                 CROSS JOIN LATERAL (
                   SELECT candidate.location_id, candidate.name, candidate.geom
                   FROM public.locations candidate
-                  WHERE candidate.is_reference AND candidate.location_id <> site.location_id
+                  WHERE candidate.is_reference AND candidate.archived_at IS NULL
+                    AND candidate.location_id <> site.location_id
                   ORDER BY site.geom <-> candidate.geom
                   LIMIT 1
                 ) reference
-                WHERE site.location_id = ?
+                WHERE site.location_id = ? AND site.archived_at IS NULL
                 """;
     try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -93,7 +94,8 @@ public class LocationDAO {
             : """
                   UPDATE public.locations SET code=?, name=?, latitude=?, longitude=?,
                       area_type=?::public.location_area_type, is_reference=?, vegetation_pct=?,
-                      built_up_pct=?, road_coverage_pct=?, traffic_density=? WHERE location_id=?
+                      built_up_pct=?, road_coverage_pct=?, traffic_density=?
+                  WHERE location_id=? AND archived_at IS NULL
                   """;
     try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -112,12 +114,19 @@ public class LocationDAO {
     }
   }
 
-  public void delete(long id) throws SQLException {
+  public void archive(long id) throws SQLException {
     try (Connection connection = connectionProvider.open();
         PreparedStatement statement =
-            connection.prepareStatement("DELETE FROM public.locations WHERE location_id=?")) {
+            connection.prepareStatement(
+                "UPDATE public.locations SET archived_at = now() "
+                    + "WHERE location_id=? AND archived_at IS NULL")) {
       statement.setLong(1, id);
       statement.executeUpdate();
     }
+  }
+
+  /** Compatibility method; locations are archived, never physically deleted. */
+  public void delete(long id) throws SQLException {
+    archive(id);
   }
 }

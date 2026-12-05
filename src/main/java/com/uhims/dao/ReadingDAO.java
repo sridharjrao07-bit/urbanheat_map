@@ -44,8 +44,10 @@ public class ReadingDAO implements ReadingWriter {
                 SELECT max(CASE WHEN (recorded_at AT TIME ZONE 'Asia/Kolkata')::time < TIME '06:00'
                                 THEN (recorded_at AT TIME ZONE 'Asia/Kolkata')::date - 1
                                 ELSE (recorded_at AT TIME ZONE 'Asia/Kolkata')::date END)
-                FROM public.temperature_readings
-                WHERE temperature_c BETWEEN -10 AND 60 AND recorded_at <= now()
+                FROM public.temperature_readings r
+                JOIN public.locations l USING (location_id)
+                WHERE l.archived_at IS NULL
+                  AND r.temperature_c BETWEEN -10 AND 60 AND r.recorded_at <= now()
                 """;
     try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(sql);
@@ -80,6 +82,7 @@ public class ReadingDAO implements ReadingWriter {
                         AND prior.source::text <> 'Open-Meteo API'
                         AND prior.temperature_c BETWEEN -10 AND 60 AND prior.recorded_at <= now()
                     )))
+                WHERE l.archived_at IS NULL
                 ORDER BY l.name, r.recorded_at
                 """;
     Map<Long, Location> locations = new HashMap<>();
@@ -195,10 +198,12 @@ public class ReadingDAO implements ReadingWriter {
                 CROSS JOIN LATERAL (
                   SELECT reference.location_id, reference.name, reference.geom
                   FROM public.locations reference
-                  WHERE reference.is_reference AND reference.location_id <> site.location_id
+                  WHERE reference.is_reference AND reference.archived_at IS NULL
+                    AND reference.location_id <> site.location_id
                   ORDER BY ST_Distance(site.geom, reference.geom)
                   LIMIT 1
                 ) nearest
+                WHERE site.archived_at IS NULL
                 """;
     Map<Long, LocationDAO.ReferenceDistance> nearest = new HashMap<>();
     try (Connection connection = connectionProvider.open();
@@ -220,7 +225,8 @@ public class ReadingDAO implements ReadingWriter {
                 SELECT l.code, r.recorded_at, r.temperature_c, r.source::text, r.model_grid_cell
                 FROM public.temperature_readings r
                 JOIN public.locations l USING (location_id)
-                WHERE r.temperature_c BETWEEN -10 AND 60 AND r.recorded_at <= now()
+                WHERE l.archived_at IS NULL
+                  AND r.temperature_c BETWEEN -10 AND 60 AND r.recorded_at <= now()
                 ORDER BY r.recorded_at, l.code
                 """;
     try (Connection connection = connectionProvider.open();
