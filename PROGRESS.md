@@ -1,7 +1,7 @@
 # Engineering Backlog Progress
 
-Iteration: 16
-Current task: T16 — local PostGIS compose and explicit admin creation (PARTIAL)
+Iteration: 17
+Current task: T17 — README, operations guide, and consistent project name (DONE)
 
 | ID | Status | Summary |
 |---|---|---|
@@ -21,7 +21,7 @@ Current task: T16 — local PostGIS compose and explicit admin creation (PARTIAL
 | T14 | DONE | Locations are archived without cascading history deletion; active queries exclude them and DB triggers write append-only audit entries. |
 | T15 | PARTIAL | Eight Flyway migrations and empty/upgrade CI paths are configured; running them against PostGIS remains unverified because Docker is unavailable in this session. |
 | T16 | PARTIAL | Compose, automatic migrations/seeding, and interactive --create-admin are implemented; containers could not be started because Docker Desktop's daemon is unavailable. |
-| T17 | TODO | Restructure README and unify project naming. |
+| T17 | DONE | Replaced the long README with overview/quickstart/architecture/limitations; moved procedures to OPERATIONS.md and unified the display name. |
 | T18 | TODO | Add coverage and security tooling to CI. |
 
 ## Iteration 1 details
@@ -148,6 +148,14 @@ Current task: T16 — local PostGIS compose and explicit admin creation (PARTIAL
 - Compose provisions PostGIS, waits for it, applies Flyway V1–V9, then loads illustrative seed data. The `--create-admin` CLI prompt requires a 12+ character password and confirmation, stores BCrypt only, and has no default admin password. The app role has explicit insert privileges for this command.
 - Verification: `docker compose --env-file .env.example config` passed. `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 54 tests, 0 failures, 0 errors, and 4 skipped database integration tests. Docker commands could not start containers because Docker Desktop's Linux engine pipe is missing; bash syntax validation also could not run because bash/WSL is unavailable.
 - Next task: T17 — restructure README, architecture, operations, and naming.
+
+## Iteration 17 details
+
+- Status: DONE.
+- Files changed for T17: `README.md`, new `docs/OPERATIONS.md`, `pom.xml`, `src/main/java/com/uhims/service/PdfReportService.java`, `src/test/java/com/uhims/service/PdfReportServiceTest.java`, `PROGRESS.md`.
+- The README now contains a short overview, Docker quick start, Mermaid architecture, current real and synthetic result summaries, and explicit limitations. Remote database setup, Flyway adoption, collection, and verification procedures moved to `docs/OPERATIONS.md`. Maven metadata and PDF title now use the same product name as both JavaFX windows: “Bengaluru Urban Heat Monitor.”
+- Verification: `git diff --check` passed. `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 54 tests, 0 failures, 0 errors, and 4 skipped database integration tests.
+- Next task: T18 — add JaCoCo, Dependabot, and CodeQL to CI.
 
 ## Iteration 2 details
 

@@ -30,8 +30,7 @@ public class PdfReportService {
       document.open();
       document.add(
           new Paragraph(
-              "Urban Heat Island Screening — Bengaluru",
-              FontFactory.getFont(FontFactory.HELVETICA_BOLD, 17)));
+              "Bengaluru Urban Heat Monitor", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 17)));
       document.add(
           new Paragraph(
               "Selected date: "
