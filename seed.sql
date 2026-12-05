@@ -16,6 +16,6 @@ WITH sample(code,temp,local_time,slot) AS (VALUES
 ('LOC001',29.0,'2025-08-15 14:00:00+05:30','Afternoon'),('LOC002',29.3,'2025-08-15 14:00:00+05:30','Afternoon'),('LOC003',34.2,'2025-08-15 14:00:00+05:30','Afternoon'),('LOC004',33.9,'2025-08-15 14:00:00+05:30','Afternoon'),('LOC005',33.5,'2025-08-15 14:00:00+05:30','Afternoon'),('LOC006',33.8,'2025-08-15 14:00:00+05:30','Afternoon'),('LOC007',31.8,'2025-08-15 14:00:00+05:30','Afternoon'),('LOC008',32.7,'2025-08-15 14:00:00+05:30','Afternoon'),('LOC009',34.0,'2025-08-15 14:00:00+05:30','Afternoon'),('LOC010',31.5,'2025-08-15 14:00:00+05:30','Afternoon'),
 ('LOC001',26.0,'2025-08-15 20:00:00+05:30','Night'),('LOC002',26.2,'2025-08-15 20:00:00+05:30','Night'),('LOC003',29.5,'2025-08-15 20:00:00+05:30','Night'),('LOC004',29.2,'2025-08-15 20:00:00+05:30','Night'),('LOC005',29.0,'2025-08-15 20:00:00+05:30','Night'),('LOC006',29.1,'2025-08-15 20:00:00+05:30','Night'),('LOC007',27.8,'2025-08-15 20:00:00+05:30','Night'),('LOC008',28.5,'2025-08-15 20:00:00+05:30','Night'),('LOC009',29.6,'2025-08-15 20:00:00+05:30','Night'),('LOC010',27.5,'2025-08-15 20:00:00+05:30','Night'))
 INSERT INTO public.temperature_readings(location_id,temperature_c,recorded_at,time_slot,source)
-SELECT l.location_id,s.temp,s.local_time::timestamptz,s.slot::public.reading_time_slot,'CSV'::public.reading_source
+SELECT l.location_id,s.temp,s.local_time::timestamptz,s.slot::public.reading_time_slot,'Seed'::public.reading_source
 FROM sample s JOIN public.locations l USING(code)
 ON CONFLICT (location_id, recorded_at) DO NOTHING;

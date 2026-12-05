@@ -8,7 +8,7 @@ Current task: T1 — time-matched UHI (DONE)
 | T1 | DONE | Non-reference readings use nearest manual reference readings within the configurable 30-minute tolerance. |
 | T2 | DONE | Removed the cross-period latest-reference fallback; baseline is unavailable when no selected-period reference matches within 30 minutes. |
 | T3 | DONE | Reference results now have unavailable UHI/priority and the explicit “Reference (baseline)” zone label. |
-| T4 | TODO | Add Seed/Synthetic reading sources and labels. |
+| T4 | DONE | Added Seed/Synthetic sources; example readings are labeled and excluded from measured UHI analysis. |
 | T5 | TODO | Correct PDF title typo and test exact title. |
 | T6 | TODO | Replace string baseline provenance with sealed interface. |
 | T7 | TODO | Split analysis into pure helpers and optimize site lookup. |
@@ -41,6 +41,15 @@ Current task: T1 — time-matched UHI (DONE)
 - Removed obsolete PDF copy for the deleted cross-period fallback as part of the PDF correction.
 - Verification: `mvn -B spotless:apply spotless:check test` passed with 37 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
 - Next task: T4 — add Seed/Synthetic reading-source labels.
+
+## Iteration 4 details
+
+- Status: DONE.
+- Files changed for T4: `schema.sql`, `migration_005_seed_synthetic_sources.sql`, `seed.sql`, `src/main/resources/data/sample-readings.csv`, `src/main/java/com/uhims/service/HeatCalculatorService.java`, `src/main/java/com/uhims/service/CsvImportService.java`, `src/main/java/com/uhims/ui/DashboardView.java`, `src/main/java/com/uhims/service/PdfReportService.java`, related tests, `README.md`, `PROGRESS.md`.
+- Added Seed and Synthetic database source values and tagged seed/sample rows as Seed. CSV import accepts these labels. Such rows remain visible in temperature context and source lists, but are excluded from measured baselines, UHI, and priority; dashboard/PDF text marks them illustrative.
+- Regression checks proved Seed CSV rows were rejected and Seed temperature incorrectly entered the baseline before the implementation.
+- Verification: `mvn -B spotless:apply spotless:check test` passed with 40 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
+- Next task: T5 — correct PDF title wording.
 
 ## Iteration 2 details
 

@@ -173,7 +173,7 @@ public final class HeatCalculatorService {
       selectedReadings.addAll(readings);
       if (!readings.isEmpty()) {
         List<TemperatureReading> siteMeasurements =
-            readings.stream().filter(reading -> !isModelled(reading)).toList();
+            readings.stream().filter(reading -> !isNonMeasured(reading)).toList();
         List<TemperatureReading> displayedReadings =
             siteMeasurements.isEmpty() ? readings : siteMeasurements;
         double displayedMean = average(displayedReadings);
@@ -201,6 +201,7 @@ public final class HeatCalculatorService {
         List<TemperatureReading> urbanReadings =
             urban.readings().stream()
                 .filter(reading -> !isModelled(reading))
+                .filter(reading -> !isIllustrative(reading))
                 .filter(reading -> observationDate(reading.recordedAt()).equals(date))
                 .filter(reading -> Slot.at(reading.recordedAt().atZone(ZONE).toLocalTime()) == slot)
                 .toList();
@@ -209,7 +210,7 @@ public final class HeatCalculatorService {
           List<Double> matchedReferences = new ArrayList<>();
           for (Site reference : sites.stream().filter(s -> s.location().reference()).toList()) {
             reference.readings().stream()
-                .filter(reading -> !isModelled(reading))
+                .filter(reading -> !isNonMeasured(reading))
                 .filter(
                     reading ->
                         Math.abs(
@@ -345,6 +346,9 @@ public final class HeatCalculatorService {
     if (selectedReadings.stream().anyMatch(HeatCalculatorService::isModelled))
       spatialWarnings.add(
           "Open-Meteo values are modeled city-level context; they are excluded from site UHI and priority calculations. Use manual or station measurements for site-level comparisons.");
+    if (selectedReadings.stream().anyMatch(HeatCalculatorService::isIllustrative))
+      spatialWarnings.add(
+          "Seed and synthetic readings are illustrative examples, not measurements; they are excluded from baseline, UHI, and priority calculations.");
     Map<Double, java.util.Set<String>> legacyTemperatures = new HashMap<>();
     selectedReadings.stream()
         .filter(reading -> "Open-Meteo API".equals(reading.source()))
@@ -395,6 +399,15 @@ public final class HeatCalculatorService {
 
   private static boolean isModelled(TemperatureReading reading) {
     return "Open-Meteo API".equalsIgnoreCase(reading.source());
+  }
+
+  private static boolean isIllustrative(TemperatureReading reading) {
+    return "Seed".equalsIgnoreCase(reading.source())
+        || "Synthetic".equalsIgnoreCase(reading.source());
+  }
+
+  private static boolean isNonMeasured(TemperatureReading reading) {
+    return isModelled(reading) || isIllustrative(reading);
   }
 
   private static double average(List<TemperatureReading> readings) {

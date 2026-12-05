@@ -5,7 +5,7 @@ SET search_path = public, extensions;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname='location_area_type') THEN CREATE TYPE public.location_area_type AS ENUM ('Commercial','Residential','Industrial','IT Corridor','Green/Reference'); END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname='reading_time_slot') THEN CREATE TYPE public.reading_time_slot AS ENUM ('Morning','Afternoon','Night'); END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname='reading_source') THEN CREATE TYPE public.reading_source AS ENUM ('Manual','Open-Meteo API','CSV'); END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname='reading_source') THEN CREATE TYPE public.reading_source AS ENUM ('Manual','Open-Meteo API','CSV','Seed','Synthetic'); END IF;
 END $$;
 CREATE TABLE IF NOT EXISTS public.users (user_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','analyst')), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS public.locations (

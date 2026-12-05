@@ -198,6 +198,31 @@ class HeatCalculatorServiceTest {
   }
 
   @Test
+  void seedReadingsRemainVisibleButCannotCreateMeasuredUhi() {
+    LocalDate date = LocalDate.of(2025, 8, 15);
+    Instant time = date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
+    var reference =
+        new HeatCalculatorService.Site(
+            loc(1, true, 70, 10, 5, 20), List.of(new TemperatureReading(1, 25, time, "Seed")));
+    var urban =
+        new HeatCalculatorService.Site(
+            loc(2, false, 10, 60, 20, 80), List.of(new TemperatureReading(2, 31, time, "Seed")));
+
+    var analysis =
+        HeatCalculatorService.analyze(
+            List.of(reference, urban),
+            date,
+            HeatCalculatorService.Slot.Afternoon,
+            time.plusSeconds(1));
+
+    assertEquals(31, analysis.sites().get(1).temperatureC());
+    assertNull(analysis.baseline());
+    assertNull(analysis.sites().get(1).uhi());
+    assertTrue(analysis.dataSources().contains("Seed"));
+    assertTrue(analysis.spatialWarnings().stream().anyMatch(w -> w.contains("illustrative")));
+  }
+
+  @Test
   void analysisFlagsRepeatedLegacyModelTemperaturesAndNegativeMeanUhi() {
     LocalDate date = LocalDate.of(2025, 8, 15);
     Instant time = date.atTime(14, 0).atZone(HeatCalculatorService.ZONE).toInstant();
