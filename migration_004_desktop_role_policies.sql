@@ -15,8 +15,17 @@ BEGIN
     desktop_role);
 
   EXECUTE 'DROP POLICY IF EXISTS uhims_desktop_locations_all ON public.locations';
+  EXECUTE 'DROP POLICY IF EXISTS uhims_desktop_locations_select ON public.locations';
+  EXECUTE 'DROP POLICY IF EXISTS uhims_desktop_locations_insert ON public.locations';
+  EXECUTE 'DROP POLICY IF EXISTS uhims_desktop_locations_update ON public.locations';
   EXECUTE format(
-    'CREATE POLICY uhims_desktop_locations_all ON public.locations FOR ALL TO %I USING (true) WITH CHECK (true)',
+    'CREATE POLICY uhims_desktop_locations_select ON public.locations FOR SELECT TO %I USING (true)',
+    desktop_role);
+  EXECUTE format(
+    'CREATE POLICY uhims_desktop_locations_insert ON public.locations FOR INSERT TO %I WITH CHECK (true)',
+    desktop_role);
+  EXECUTE format(
+    'CREATE POLICY uhims_desktop_locations_update ON public.locations FOR UPDATE TO %I USING (true) WITH CHECK (true)',
     desktop_role);
 
   EXECUTE 'DROP POLICY IF EXISTS uhims_desktop_readings_select ON public.temperature_readings';

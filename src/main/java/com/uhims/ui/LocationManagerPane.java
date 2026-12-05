@@ -77,11 +77,11 @@ public class LocationManagerPane extends VBox {
     if (writable) {
       Button add = new Button("Add"),
           edit = new Button("Edit selected"),
-          del = new Button("Delete selected");
+          archiveButton = new Button("Archive selected");
       add.setOnAction(event -> edit(null));
       edit.setOnAction(event -> edit(table.getSelectionModel().getSelectedItem()));
-      del.setOnAction(event -> delete());
-      actions.getChildren().addAll(add, edit, del);
+      archiveButton.setOnAction(event -> archive());
+      actions.getChildren().addAll(add, edit, archiveButton);
     }
     actions.getChildren().add(reload);
     getChildren().addAll(actions, table);
@@ -257,13 +257,15 @@ public class LocationManagerPane extends VBox {
                     }));
   }
 
-  private void delete() {
+  private void archive() {
     Location location = table.getSelectionModel().getSelectedItem();
     if (location == null) return;
     Alert alert =
         new Alert(
             Alert.AlertType.CONFIRMATION,
-            "Delete " + location.name() + "? This cascades to its temperature readings.",
+            "Archive "
+                + location.name()
+                + "? Its history will be retained and excluded from analysis.",
             ButtonType.CANCEL,
             ButtonType.OK);
     alert
@@ -274,15 +276,15 @@ public class LocationManagerPane extends VBox {
                 UiExecutor.execute(
                     () -> {
                       try {
-                        dao.delete(location.id());
+                        dao.archive(location.id());
                         load();
                       } catch (java.sql.SQLException exception) {
-                        LOGGER.log(Level.WARNING, "Unable to delete location", exception);
+                        LOGGER.log(Level.WARNING, "Unable to archive location", exception);
                         Platform.runLater(
                             () ->
                                 new Alert(
                                         Alert.AlertType.ERROR,
-                                        "Delete failed. Check the application log for details.")
+                                        "Archive failed. Check the application log for details.")
                                     .show());
                       }
                     }));
