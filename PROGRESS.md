@@ -1,0 +1,35 @@
+# Engineering Backlog Progress
+
+Iteration: 1
+Current task: T1 — time-matched UHI (DONE)
+
+| ID | Status | Summary |
+|---|---|---|
+| T1 | DONE | Non-reference readings use nearest manual reference readings within the configurable 30-minute tolerance. |
+| T2 | TODO | Remove time-of-day-mixing fallback. |
+| T3 | TODO | Exclude reference sites from scored baseline results. |
+| T4 | TODO | Add Seed/Synthetic reading sources and labels. |
+| T5 | TODO | Correct PDF title typo and test exact title. |
+| T6 | TODO | Replace string baseline provenance with sealed interface. |
+| T7 | TODO | Split analysis into pure helpers and optimize site lookup. |
+| T8 | TODO | Warn when priority weights fall back to defaults. |
+| T9 | TODO | Add ReadingSource and AreaType enums. |
+| T10 | TODO | Tighten Java style rules and clean naming/catches. |
+| T11 | TODO | Single-site nearest-reference query and spatial index. |
+| T12 | TODO | Inject database connections into DAOs. |
+| T13 | TODO | Harden authentication timing, lockout map, and lock scope. |
+| T14 | TODO | Soft-delete locations and add audit log. |
+| T15 | TODO | Adopt Flyway migrations. |
+| T16 | TODO | Add local PostGIS compose and explicit admin creation. |
+| T17 | TODO | Restructure README and unify project naming. |
+| T18 | TODO | Add coverage and security tooling to CI. |
+
+## Iteration 1 details
+
+- Status: DONE.
+- Files changed for T1: `src/main/java/com/uhims/service/HeatCalculatorService.java`, `src/main/resources/priority.properties`, `src/test/java/com/uhims/service/HeatCalculatorServiceTest.java`, `src/test/java/com/uhims/service/PdfReportServiceTest.java`, `PROGRESS.md`.
+- Added regression coverage for out-of-window references, a matched reference, and nearest-timestamp selection. Updated the PDF provenance assertion for the new matching method.
+- Verification: `mvn -B spotless:apply spotless:check test` completed successfully with 36 tests, 0 failures, 0 errors, and 3 skipped database integration tests. Build used Maven 3.9.9 and JDK 25.0.1, compiling with Java release 17.
+- Maven was obtained from the Apache archive after the package-manager attempt did not find a Maven package.
+- Next task: T2 — remove time-of-day-mixing fallback.
+
