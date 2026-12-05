@@ -1,7 +1,7 @@
 # Engineering Backlog Progress
 
-Iteration: 1
-Current task: T1 — time-matched UHI (DONE)
+Iteration: 10
+Current task: T10 — Java style and naming (DONE)
 
 | ID | Status | Summary |
 |---|---|---|
@@ -14,7 +14,7 @@ Current task: T1 — time-matched UHI (DONE)
 | T7 | DONE | Split selection, baseline calculation, scoring, and warning logic into helpers; site metadata warnings use a single ID map. |
 | T8 | DONE | Invalid, missing, or unreadable priority weights now log a WARNING with the fallback reason. |
 | T9 | DONE | Added typed ReadingSource and AreaType enums with database labels; updated models, persistence, CSV, UI, and analysis. |
-| T10 | TODO | Tighten Java style rules and clean naming/catches. |
+| T10 | DONE | Removed wildcard imports and one-letter locals, narrowed broad catches, formatted pom.xml, and enforced Checkstyle rules. |
 | T11 | TODO | Single-site nearest-reference query and spatial index. |
 | T12 | TODO | Inject database connections into DAOs. |
 | T13 | TODO | Harden authentication timing, lockout map, and lock scope. |
@@ -91,6 +91,14 @@ Current task: T1 — time-matched UHI (DONE)
 - Priority-weight parsing is testable with supplied properties and logs a WARNING with a reason before using defaults. Added coverage for malformed, negative, and missing values; each case verifies the fallback and warning.
 - Verification: `mvn -B spotless:apply spotless:check test` passed with 43 tests, 0 failures, 0 errors, and 3 skipped database integration tests. Test output includes WARNING entries for all three fallback reasons.
 - Next task: T9 — introduce reading-source and area-type enums.
+
+## Iteration 10 details
+
+- Status: DONE.
+- Files changed for T10: `pom.xml`, new `checkstyle.xml`, production Java sources with former wildcard imports, one-letter locals, and broad catches, and tests with wildcard imports removed; `PROGRESS.md`.
+- Maven Checkstyle 3.6.0 / Checkstyle 10.21.1 is bound to `validate`. Rules reject wildcard imports and single-character local, method, and lambda parameter names. `pom.xml` is formatted for review.
+- `mvn -B checkstyle:check` passed with 0 violations. `mvn -B spotless:apply spotless:check test` passed with 44 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
+- Next task: T11 — single-site nearest-reference query and spatial index.
 
 ## Iteration 2 details
 

@@ -88,10 +88,10 @@ public class WeatherApiService {
             "The weather service returned an unexpected number of locations.");
       }
       List<Result> results = new ArrayList<>();
-      for (int i = 0; i < locations.size(); i++)
-        results.add(parseResult(locations.get(i), responses.get(i)));
+      for (int responseIndex = 0; responseIndex < locations.size(); responseIndex++)
+        results.add(parseResult(locations.get(responseIndex), responses.get(responseIndex)));
       return List.copyOf(results);
-    } catch (Exception exception) {
+    } catch (java.io.IOException | InterruptedException | RuntimeException exception) {
       String reason =
           exception instanceof InterruptedException
               ? "Request interrupted"

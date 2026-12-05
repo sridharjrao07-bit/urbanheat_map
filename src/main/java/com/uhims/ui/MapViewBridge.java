@@ -49,8 +49,8 @@ public class MapViewBridge {
             String warning = null;
             try {
               nearest = new ReadingDAO().nearestReferences();
-            } catch (Exception e) {
-              LOGGER.log(Level.WARNING, "Unable to calculate nearest reference sites", e);
+            } catch (java.sql.SQLException exception) {
+              LOGGER.log(Level.WARNING, "Unable to calculate nearest reference sites", exception);
               warning = "Nearest-reference details are temporarily unavailable.";
             }
             JsonArray points = new JsonArray();

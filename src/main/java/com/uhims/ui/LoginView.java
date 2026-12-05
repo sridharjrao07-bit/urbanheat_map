@@ -58,7 +58,7 @@ public class LoginView {
                           login.setDisable(false);
                         }
                       });
-                } catch (Exception exception) {
+                } catch (java.sql.SQLException exception) {
                   LOGGER.log(Level.WARNING, "Unable to authenticate user", exception);
                   Platform.runLater(
                       () -> {

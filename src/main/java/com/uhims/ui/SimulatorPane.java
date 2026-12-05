@@ -63,7 +63,7 @@ public class SimulatorPane extends VBox {
                   simulation.scenarioScore() - simulation.baselineScore()));
         };
     for (Slider slider : new Slider[] {vegetation, pavement, builtMitigation, traffic})
-      slider.valueProperty().addListener((o, before, after) -> update.run());
+      slider.valueProperty().addListener((observable, before, after) -> update.run());
     update.run();
   }
 
@@ -71,7 +71,7 @@ public class SimulatorPane extends VBox {
     Label readout = new Label();
     readout.setMinWidth(48);
     Runnable update = () -> readout.setText(String.format(Locale.ROOT, "%.1f", slider.getValue()));
-    slider.valueProperty().addListener((o, before, after) -> update.run());
+    slider.valueProperty().addListener((observable, before, after) -> update.run());
     update.run();
     HBox row = new HBox(10, new Label(name), slider, readout);
     HBox.setHgrow(slider, Priority.ALWAYS);

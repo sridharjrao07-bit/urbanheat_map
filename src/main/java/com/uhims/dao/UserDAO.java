@@ -2,19 +2,27 @@ package com.uhims.dao;
 
 import com.uhims.config.DatabaseConnection;
 import com.uhims.model.User;
-import java.sql.*;
-import java.util.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Optional;
 
 public class UserDAO {
   public Optional<User> find(String username) throws SQLException {
-    try (Connection c = DatabaseConnection.open();
-        PreparedStatement p =
-            c.prepareStatement(
+    try (Connection connection = DatabaseConnection.open();
+        PreparedStatement statement =
+            connection.prepareStatement(
                 "SELECT user_id,username,role,password_hash FROM users WHERE username=?")) {
-      p.setString(1, username);
-      try (ResultSet r = p.executeQuery()) {
-        return r.next()
-            ? Optional.of(new User(r.getLong(1), r.getString(2), r.getString(3), r.getString(4)))
+      statement.setString(1, username);
+      try (ResultSet result = statement.executeQuery()) {
+        return result.next()
+            ? Optional.of(
+                new User(
+                    result.getLong(1),
+                    result.getString(2),
+                    result.getString(3),
+                    result.getString(4)))
             : Optional.empty();
       }
     }

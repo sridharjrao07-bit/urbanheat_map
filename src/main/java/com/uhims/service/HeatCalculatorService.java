@@ -486,7 +486,9 @@ public final class HeatCalculatorService {
       long minutes = Long.parseLong(properties.getProperty("baselineToleranceMinutes", "30"));
       if (minutes < 0) throw new IllegalArgumentException("Baseline tolerance cannot be negative.");
       return Duration.ofMinutes(minutes);
-    } catch (Exception ignored) {
+    } catch (java.io.IOException | IllegalArgumentException exception) {
+      LOGGER.warning(
+          "Invalid baseline tolerance configuration; using 30 minutes: " + exception.getMessage());
       return Duration.ofMinutes(30);
     }
   }

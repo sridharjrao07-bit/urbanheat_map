@@ -65,7 +65,8 @@ public final class TrendChartService {
               .filter(value -> value != null)
               .toList();
       if (!siteMeans.isEmpty())
-        means[slot.ordinal()] = siteMeans.stream().mapToDouble(v -> v).average().orElseThrow();
+        means[slot.ordinal()] =
+            siteMeans.stream().mapToDouble(value -> value).average().orElseThrow();
     }
     return new SlotValues(means[0], means[1], means[2]);
   }
@@ -87,7 +88,7 @@ public final class TrendChartService {
               .map(TemperatureReading::temperatureC)
               .toList();
       if (!values.isEmpty())
-        means[slot.ordinal()] = values.stream().mapToDouble(v -> v).average().orElseThrow();
+        means[slot.ordinal()] = values.stream().mapToDouble(value -> value).average().orElseThrow();
     }
     return new SlotValues(means[0], means[1], means[2]);
   }

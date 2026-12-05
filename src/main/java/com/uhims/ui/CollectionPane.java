@@ -89,7 +89,7 @@ public class CollectionPane extends VBox {
           try {
             var locations = new LocationDAO().all();
             Platform.runLater(() -> location.getItems().setAll(locations));
-          } catch (Exception exception) {
+          } catch (java.sql.SQLException exception) {
             LOGGER.log(Level.WARNING, "Unable to load collection locations", exception);
             Platform.runLater(
                 () ->
@@ -121,7 +121,7 @@ public class CollectionPane extends VBox {
                           inserted == 0
                               ? "A reading already exists for this site and time."
                               : "Manual reading saved."));
-            } catch (Exception exception) {
+            } catch (java.sql.SQLException exception) {
               LOGGER.log(Level.WARNING, "Unable to save manual reading", exception);
               Platform.runLater(
                   () ->
@@ -129,7 +129,7 @@ public class CollectionPane extends VBox {
                           "Reading could not be saved. Check the database and selected date/time."));
             }
           });
-    } catch (Exception exception) {
+    } catch (java.time.DateTimeException | IllegalArgumentException exception) {
       status.setText("Enter a valid location, date, local time, and temperature.");
     }
   }
@@ -157,7 +157,7 @@ public class CollectionPane extends VBox {
                             + result.errors().size()
                             + " "
                             + result.errors()));
-          } catch (Exception exception) {
+          } catch (java.io.IOException | java.sql.SQLException exception) {
             LOGGER.log(Level.WARNING, "Unable to import CSV readings", exception);
             Platform.runLater(
                 () ->
@@ -181,7 +181,7 @@ public class CollectionPane extends VBox {
                 });
             for (String[] row : new ReadingDAO().exportRows()) writer.writeNext(row);
             Platform.runLater(() -> status.setText("Reading CSV exported."));
-          } catch (Exception exception) {
+          } catch (java.io.IOException | java.sql.SQLException exception) {
             LOGGER.log(Level.WARNING, "Unable to export CSV readings", exception);
             Platform.runLater(
                 () ->
