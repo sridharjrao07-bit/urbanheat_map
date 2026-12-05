@@ -1,7 +1,7 @@
 # Engineering Backlog Progress
 
-Iteration: 12
-Current task: T12 — inject database connections into DAOs (DONE)
+Iteration: 13
+Current task: T13 — harden authentication timing and lockout handling (DONE)
 
 | ID | Status | Summary |
 |---|---|---|
@@ -17,7 +17,7 @@ Current task: T12 — inject database connections into DAOs (DONE)
 | T10 | DONE | Removed wildcard imports and one-letter locals, narrowed broad catches, formatted pom.xml, and enforced Checkstyle rules. |
 | T11 | DONE | Single-site nearest-reference lookup uses a GIST-indexed spatial query; local PostGIS test is opt-in. |
 | T12 | DONE | DAO constructors accept an injectable connection provider and retain application-default constructors. |
-| T13 | TODO | Harden authentication timing, lockout map, and lock scope. |
+| T13 | DONE | Unknown usernames receive a dummy BCrypt check; stale and excess lockout entries are evicted; DB calls run outside locks. |
 | T14 | TODO | Soft-delete locations and add audit log. |
 | T15 | TODO | Adopt Flyway migrations. |
 | T16 | TODO | Add local PostGIS compose and explicit admin creation. |
@@ -115,6 +115,15 @@ Current task: T12 — inject database connections into DAOs (DONE)
 - All JDBC DAOs now accept a connection provider while no-argument constructors keep the existing pooled `DatabaseConnection` behavior. Tests inject a provider that fails predictably and verify each DAO uses it without loading credentials or contacting a database.
 - Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 49 tests, 0 failures, 0 errors, and 4 skipped database integration tests.
 - Next task: T13 — harden authentication timing and lockout handling.
+
+## Iteration 13 details
+
+- Status: DONE.
+- Files changed for T13: `src/main/java/com/uhims/service/AuthService.java`, `src/test/java/com/uhims/service/AuthServiceTest.java`, `PROGRESS.md`.
+- Unknown users now execute a dummy BCrypt verification. Login attempts use short per-account synchronized sections; DAO lookups and BCrypt checks happen outside locks. Stale entries expire after 15 minutes, the map is capped, and the oldest entry is evicted at capacity.
+- Tests cover successful authentication/lockout, unknown-user password checks, stale-entry cleanup, capacity eviction, and BCrypt prefix compatibility.
+- Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 51 tests, 0 failures, 0 errors, and 4 skipped database integration tests.
+- Next task: T14 — soft-delete locations and add audit logging.
 
 ## Iteration 2 details
 
