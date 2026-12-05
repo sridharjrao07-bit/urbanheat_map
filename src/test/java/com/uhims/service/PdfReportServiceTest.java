@@ -41,6 +41,8 @@ class PdfReportServiceTest {
     assertTrue(text.contains("31.00"));
     assertTrue(text.contains("6.00"));
     assertTrue(text.contains("Nearest reference readings within 30 minutes"));
+    assertTrue(
+        text.contains("Reference sites contribute to the baseline and are not scored against it."));
     assertTrue(text.contains("Coverage: 1 / 1 monitored non-reference sites"));
     assertTrue(text.contains("Selected date: " + d + " | Slot: Afternoon"));
   }

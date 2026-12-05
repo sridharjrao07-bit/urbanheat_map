@@ -7,7 +7,7 @@ Current task: T1 — time-matched UHI (DONE)
 |---|---|---|
 | T1 | DONE | Non-reference readings use nearest manual reference readings within the configurable 30-minute tolerance. |
 | T2 | DONE | Removed the cross-period latest-reference fallback; baseline is unavailable when no selected-period reference matches within 30 minutes. |
-| T3 | TODO | Exclude reference sites from scored baseline results. |
+| T3 | DONE | Reference results now have unavailable UHI/priority and the explicit “Reference (baseline)” zone label. |
 | T4 | TODO | Add Seed/Synthetic reading sources and labels. |
 | T5 | TODO | Correct PDF title typo and test exact title. |
 | T6 | TODO | Replace string baseline provenance with sealed interface. |
@@ -32,6 +32,15 @@ Current task: T1 — time-matched UHI (DONE)
 - Verification: `mvn -B spotless:apply spotless:check test` completed successfully with 36 tests, 0 failures, 0 errors, and 3 skipped database integration tests. Build used Maven 3.9.9 and JDK 25.0.1, compiling with Java release 17.
 - Maven was obtained from the Apache archive after the package-manager attempt did not find a Maven package.
 - Next task: T2 — remove time-of-day-mixing fallback.
+
+## Iteration 3 details
+
+- Status: DONE.
+- Files changed for T3: `src/main/java/com/uhims/service/HeatCalculatorService.java`, `src/main/java/com/uhims/service/PdfReportService.java`, `src/test/java/com/uhims/service/HeatCalculatorServiceTest.java`, `src/test/java/com/uhims/service/PdfReportServiceTest.java`, `PROGRESS.md`.
+- Added coverage for one, two, and three reference sites. Reference sites now have no UHI or priority and carry the explicit `Reference (baseline)` zone label; the map receives this value from the result and the dashboard already labels it. PDF output now states that reference sites are not scored against their own baseline.
+- Removed obsolete PDF copy for the deleted cross-period fallback as part of the PDF correction.
+- Verification: `mvn -B spotless:apply spotless:check test` passed with 37 tests, 0 failures, 0 errors, and 3 skipped database integration tests.
+- Next task: T4 — add Seed/Synthetic reading-source labels.
 
 ## Iteration 2 details
 

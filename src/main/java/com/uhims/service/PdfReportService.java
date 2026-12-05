@@ -44,11 +44,9 @@ public class PdfReportService {
       document.add(
           new Paragraph(
               "Baseline: " + analysis.provenance() + " | T_ref: " + format(analysis.baseline())));
-      if (analysis.provenance().startsWith("Fallback:")) {
-        document.add(
-            new Paragraph(
-                "Baseline method: this fallback uses one latest eligible reference reading. The normal baseline is the equal-weight mean of reference-site means for the selected slot."));
-      }
+      document.add(
+          new Paragraph(
+              "Reference sites contribute to the baseline and are not scored against it."));
       document.add(
           new Paragraph(
               "Coverage: "

@@ -265,11 +265,13 @@ public final class HeatCalculatorService {
       Double temperature = displayedTemperatures.get(site.location().id());
       Double measuredTemperature = averages.get(site.location().id());
       Double uhi =
-          hasUrbanMeasurements && !site.location().reference()
-              ? siteUhi.get(site.location().id())
-              : baseline == null || measuredTemperature == null
-                  ? null
-                  : measuredTemperature - baseline;
+          site.location().reference()
+              ? null
+              : hasUrbanMeasurements
+                  ? siteUhi.get(site.location().id())
+                  : baseline == null || measuredTemperature == null
+                      ? null
+                      : measuredTemperature - baseline;
       Double score =
           baseline == null
                   || measuredTemperature == null
@@ -286,7 +288,9 @@ public final class HeatCalculatorService {
               score,
               rounded,
               score == null ? "Unavailable" : tier(rounded),
-              uhi == null ? "Unavailable" : zone(uhi)));
+              site.location().reference()
+                  ? "Reference (baseline)"
+                  : uhi == null ? "Unavailable" : zone(uhi)));
     }
 
     List<HeatAnalysisResult> monitored =
