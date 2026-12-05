@@ -17,7 +17,6 @@ import java.util.Map;
 
 public final class HeatCalculatorService {
   public static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
-  public static final Duration MAX_BASELINE_AGE = Duration.ofHours(24);
   private static final Duration BASELINE_TOLERANCE = loadBaselineTolerance();
   private static final PriorityWeights WEIGHTS = PriorityWeights.load();
 
@@ -190,7 +189,8 @@ public final class HeatCalculatorService {
                 site -> site.location().reference() && averages.containsKey(site.location().id()))
             .toList();
     Double baseline = null;
-    String provenance = "Unavailable: no eligible reference reading";
+    String provenance =
+        "Unavailable: no eligible reference reading in the selected observation period";
     Map<Long, Double> siteUhi = new HashMap<>();
     List<Double> pairedBaselines = new ArrayList<>();
     List<Site> urbanSites = sites.stream().filter(site -> !site.location().reference()).toList();
@@ -246,22 +246,10 @@ public final class HeatCalculatorService {
                 + BASELINE_TOLERANCE.toMinutes()
                 + " minutes (equal weight by reference site)";
       } else {
-        boolean staleReferenceExists =
-            sites.stream()
-                .filter(site -> site.location().reference())
-                .flatMap(site -> site.readings().stream())
-                .filter(reading -> !isModelled(reading))
-                .anyMatch(
-                    reading ->
-                        Duration.between(reading.recordedAt(), now).compareTo(MAX_BASELINE_AGE)
-                            > 0);
         provenance =
             "Unavailable: no reference reading within "
                 + BASELINE_TOLERANCE.toMinutes()
-                + " minutes"
-                + (staleReferenceExists
-                    ? "; latest eligible reference reading is older than 24 h"
-                    : "");
+                + " minutes";
       }
     } else if (!references.isEmpty()) {
       baseline =
@@ -270,36 +258,6 @@ public final class HeatCalculatorService {
               .average()
               .orElseThrow();
       provenance = "Equal-weight mean of " + references.size() + " monitored green reference sites";
-    } else {
-      Instant cutoff = cutoff(date, slot, now);
-      record Candidate(Site site, TemperatureReading reading) {}
-      Candidate latest =
-          sites.stream()
-              .filter(site -> site.location().reference())
-              .flatMap(
-                  site ->
-                      site.readings().stream()
-                          .filter(reading -> !isModelled(reading))
-                          .filter(reading -> !reading.recordedAt().isAfter(cutoff))
-                          .map(reading -> new Candidate(site, reading)))
-              .max(Comparator.comparing(candidate -> candidate.reading().recordedAt()))
-              .orElse(null);
-      if (latest != null) {
-        long age = Duration.between(latest.reading().recordedAt(), now).toHours();
-        if (Duration.between(latest.reading().recordedAt(), now).compareTo(MAX_BASELINE_AGE) <= 0) {
-          baseline = latest.reading().temperatureC();
-          provenance =
-              "Fallback: "
-                  + latest.site().location().name()
-                  + " at "
-                  + latest.reading().recordedAt()
-                  + " (age "
-                  + age
-                  + " h)";
-        } else {
-          provenance = "Unavailable: latest eligible reference reading is older than 24 h";
-        }
-      }
     }
 
     List<HeatAnalysisResult> results = new ArrayList<>();
@@ -412,9 +370,11 @@ public final class HeatCalculatorService {
     if (meanUhi != null && meanUhi < 0)
       spatialWarnings.add(
           "Monitored non-reference sites average cooler than the green reference baseline; check data source and coverage before interpretation.");
-    if (provenance.contains("older than 24 h"))
+    if (provenance.startsWith("Unavailable: no reference reading within"))
       spatialWarnings.add(
-          "Reference reading is older than 24 hours; baseline, UHI, and priority scores are unavailable until a fresh reference reading is recorded.");
+          "No reference reading matched the selected observation within "
+              + BASELINE_TOLERANCE.toMinutes()
+              + " minutes; baseline, UHI, and priority scores are unavailable.");
     return new Analysis(
         date,
         List.copyOf(results),
@@ -435,18 +395,6 @@ public final class HeatCalculatorService {
 
   private static double average(List<TemperatureReading> readings) {
     return readings.stream().mapToDouble(TemperatureReading::temperatureC).average().orElseThrow();
-  }
-
-  private static Instant cutoff(LocalDate date, Slot slot, Instant now) {
-    LocalDate nextDay = slot == Slot.Night ? date.plusDays(1) : date;
-    LocalTime endTime =
-        switch (slot) {
-          case Morning -> LocalTime.NOON;
-          case Afternoon -> LocalTime.of(18, 0);
-          case Night -> LocalTime.of(6, 0);
-        };
-    Instant periodEnd = nextDay.atTime(endTime).atZone(ZONE).toInstant().minusNanos(1);
-    return periodEnd.isAfter(now) ? now : periodEnd;
   }
 
   private static Duration loadBaselineTolerance() {
