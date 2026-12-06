@@ -19,8 +19,8 @@ Current task: T18 — JaCoCo, Dependabot, CodeQL, and badges (DONE)
 | T12 | DONE | DAO constructors accept an injectable connection provider and retain application-default constructors. |
 | T13 | DONE | Unknown usernames receive a dummy BCrypt check; stale and excess lockout entries are evicted; DB calls run outside locks. |
 | T14 | DONE | Locations are archived without cascading history deletion; active queries exclude them and DB triggers write append-only audit entries. |
-| T15 | PARTIAL | Eight Flyway migrations and empty/upgrade CI paths are configured; running them against PostGIS remains unverified because Docker is unavailable in this session. |
-| T16 | PARTIAL | Compose, automatic migrations/seeding, and interactive --create-admin are implemented; containers could not be started because Docker Desktop's daemon is unavailable. |
+| T15 | DONE | Nine Flyway migrations passed against local PostGIS on a clean database and on an upgrade path from V6 through V9. |
+| T16 | DONE | Local Compose PostGIS, migrations, and seed completed; integration tests passed with an isolated test role and no skipped tests. |
 | T17 | DONE | Replaced the long README with overview/quickstart/architecture/limitations; moved procedures to OPERATIONS.md and unified the display name. |
 | T18 | DONE | JaCoCo generates an artifact, Dependabot checks Maven/actions weekly, CodeQL scans Java, and README badges link to these checks. |
 
@@ -163,7 +163,17 @@ Current task: T18 — JaCoCo, Dependabot, CodeQL, and badges (DONE)
 - Files changed for T18: `pom.xml`, `.github/workflows/ci.yml`, new `.github/workflows/codeql.yml`, new `.github/dependabot.yml`, `README.md`, `docs/OPERATIONS.md`, `PROGRESS.md`.
 - JaCoCo 0.8.16 instruments tests and writes HTML/XML reports; CI publishes the report artifact. Dependabot checks Maven and GitHub Actions weekly. CodeQL Action v4 builds and scans Java on pushes, pull requests, and a weekly schedule. README badges link to CI, CodeQL, Dependabot configuration, and the JaCoCo artifact workflow.
 - Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:check verify` passed with 54 tests, 0 failures, 0 errors, and 4 skipped database integration tests. JaCoCo generated `target/site/jacoco/index.html` and `jacoco.xml`; line coverage was 35.0% (no minimum threshold is configured). `git diff --check` passed. Cloud CodeQL/Dependabot runs await the next GitHub Actions event.
-- Backlog implementation finished. T15 and T16 remain partial pending execution against a running PostGIS/Docker engine.
+- Backlog implementation finished. At this point T15 and T16 still required execution against a running PostGIS/Docker engine; Iteration 19 records that verification.
+
+## Iteration 19 — Local PostGIS verification
+
+- Status: DONE.
+- Started the Compose PostGIS service using `.env.example`; the database became healthy, Flyway applied V1–V9, and the seed service inserted 10 illustrative locations and 30 illustrative readings.
+- Created isolated `uhims_verify_fresh` and `uhims_verify_upgrade` databases. The clean database migrated through V9. The upgrade database migrated through V6, accepted seed data, and then applied V7–V9. The Flyway history confirms versions 6, 7, 8, and 9 succeeded.
+- Verified table-scoped access: `uhims_app_test` sees the ten seeded locations and the untrusted role sees zero. The disposable integration-test role received DELETE only for test-row cleanup; the production `uhims_app` role grants in V9 were not changed.
+- Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:check verify -Duhims.supabase.integration=true -Duhims.integration.write=true -Duhims.local.postgis.integration=true` passed: 54 tests, 0 failures, 0 errors, 0 skipped; Checkstyle reported 0 violations; JaCoCo report generated.
+- Fixed the CI fixture grant to let the disposable integration role delete the row created by its cleanup test. This was discovered by running the integration tests locally.
+- Docker Compose services remain available locally; use `docker compose --env-file .env.example ps` to inspect them. Verification databases and test roles are isolated and can be removed manually when no longer needed.
 
 ## Iteration 2 details
 
