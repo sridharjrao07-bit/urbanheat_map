@@ -22,7 +22,7 @@ window.initializeCityScaleOverlay = function initializeCityScaleOverlay(map) {
   const wardFeatures = config.wards || {type: 'FeatureCollection', features: []};
   const wardLayer = L.geoJSON(wardFeatures, {
     style: feature => ({
-      color: '#182b36', weight: 1, fillOpacity: 0.38,
+      color: 'rgba(232, 238, 241, 0.45)', weight: 0.8, fillOpacity: 0.38,
       fillColor: Number.isFinite(Number(feature.properties.modeled_mean_lst_c))
         ? temperatureColor(Number(feature.properties.modeled_mean_lst_c)) : '#9aa5ab'
     }),
@@ -39,22 +39,26 @@ window.initializeCityScaleOverlay = function initializeCityScaleOverlay(map) {
     'Satellite LST': satellite,
     'Ward averages (single-scene spatial summaries)': wardLayer,
     'Example site coordinates (not field measurements)': sites
-  }, {collapsed: false}).addTo(map);
+  }, {collapsed: window.innerWidth < 900}).addTo(map);
   modeled.addTo(map);
   wardLayer.addTo(map);
   sites.addTo(map);
 
   const opacity = L.control({position: 'topright'});
   opacity.onAdd = () => {
-    const label = L.DomUtil.create('label', 'uhi-opacity-control');
-    label.style.cssText = 'display:block;background:white;padding:7px;font:12px system-ui';
-    label.textContent = 'Raster opacity ';
+    const label = L.DomUtil.create('label', 'panel opacity-control');
+    const head = L.DomUtil.create('span', 'opacity-head', label);
+    const title = L.DomUtil.create('span', '', head);
+    title.textContent = 'Raster opacity';
+    const readout = L.DomUtil.create('span', 'opacity-value', head);
+    readout.textContent = '85%';
     const slider = L.DomUtil.create('input', '', label);
     slider.type = 'range'; slider.min = '0'; slider.max = '100'; slider.value = '85';
     slider.setAttribute('aria-label', 'Raster opacity');
     L.DomEvent.disableClickPropagation(label);
     slider.addEventListener('input', () => {
       const value = Number(slider.value) / 100;
+      readout.textContent = `${slider.value}%`;
       modeled.setOpacity(value);
       satellite.setOpacity(value);
       wardLayer.setStyle({fillOpacity: value * 0.45});
@@ -65,18 +69,36 @@ window.initializeCityScaleOverlay = function initializeCityScaleOverlay(map) {
 
   const disclaimer = L.control({position: 'bottomleft'});
   disclaimer.onAdd = () => {
-    const div = L.DomUtil.create('div', 'uhi-disclaimer');
-    div.style.cssText = 'max-width:430px;background:#fff;padding:8px 10px;font:13px/1.4 system-ui;border:1px solid #777';
-    div.textContent = 'Satellite-derived surface = spatial context. Example site coordinates are not field measurements. Not a substitute for field measurement.';
+    const div = L.DomUtil.create('div', 'panel disclaimer');
+    const lead = document.createElement('strong');
+    lead.textContent = 'Spatial context only. ';
+    div.append(lead, 'Satellite-derived surface temperatures and example site coordinates are not field measurements.');
     return div;
   };
   disclaimer.addTo(map);
 
+  const zones = [
+    ['Low', '#3a9d5d'], ['Moderate', '#e0a800'], ['High', '#e8590c'],
+    ['Very High', '#c92a2a'], ['Reference baseline', '#1c7ed6']
+  ];
   const legend = L.control({position: 'bottomright'});
   legend.onAdd = () => {
-    const div = L.DomUtil.create('div', 'uhi-legend');
-    div.style.cssText = 'background:white;padding:8px;font:12px system-ui';
-    div.innerHTML = '<div>LST (°C)</div><div style="width:170px;height:10px;background:linear-gradient(90deg,#313695,#74add1,#ffffbf,#f46d43,#a50026)"></div><div style="display:flex;justify-content:space-between"><span>20</span><span>45</span></div>';
+    const div = L.DomUtil.create('div', 'panel legend');
+    L.DomEvent.disableClickPropagation(div);
+    div.innerHTML =
+      '<p class="legend-title">Land surface temp (°C)</p>' +
+      '<div class="lst-bar" aria-hidden="true"></div>' +
+      '<div class="lst-ticks"><span>20</span><span>30</span><span>40</span><span>45+</span></div>';
+    const zoneBlock = L.DomUtil.create('div', 'zone-legend', div);
+    zoneBlock.innerHTML = '<div class="legend-divider"></div><p class="legend-title">Site heat zone</p>';
+    const rows = L.DomUtil.create('div', 'legend-rows', zoneBlock);
+    for (const [zone, color] of zones) {
+      const row = L.DomUtil.create('div', 'legend-row', rows);
+      const swatch = L.DomUtil.create('span', 'swatch', row);
+      swatch.style.background = color;
+      swatch.setAttribute('aria-hidden', 'true');
+      row.append(zone);
+    }
     return div;
   };
   legend.addTo(map);
