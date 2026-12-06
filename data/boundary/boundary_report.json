@@ -1,0 +1,79 @@
+{
+  "source": "data/boundary/BBMP.geojson (preserved unchanged)",
+  "source_json_valid": true,
+  "source_feature_count": 243,
+  "source_crs": "EPSG:4326",
+  "source_geometry_types": [
+    "Polygon"
+  ],
+  "invalid_geometry_count": 6,
+  "invalid_geometries": [
+    {
+      "feature_index": 0,
+      "ward_no": "1",
+      "ward_name": "Kempegowda Ward",
+      "reason": "Hole lies outside shell[77.6294775 13.1103573]"
+    },
+    {
+      "feature_index": 49,
+      "ward_no": "34",
+      "ward_name": "Bande Mutt",
+      "reason": "Hole lies outside shell[77.5089632 12.9331024]"
+    },
+    {
+      "feature_index": 60,
+      "ward_no": "129",
+      "ward_name": "Sampangiram Nagar",
+      "reason": "Self-intersection[77.5948218937272 12.9819045925242]"
+    },
+    {
+      "feature_index": 175,
+      "ward_no": "105",
+      "ward_name": "Belathur",
+      "reason": "Hole lies outside shell[77.656459 13.074093]"
+    },
+    {
+      "feature_index": 188,
+      "ward_no": "128",
+      "ward_name": "Vasanth Nagar",
+      "reason": "Self-intersection[77.5948218937272 12.9819045925242]"
+    },
+    {
+      "feature_index": 224,
+      "ward_no": "206",
+      "ward_name": "Padmanabha Nagar",
+      "reason": "Hole lies outside shell[77.5480185 12.9114083]"
+    }
+  ],
+  "area_epsg4326_sum": {
+    "value": 0.05859129670019511,
+    "units": "square degrees (not an equal-area measure)"
+  },
+  "area_epsg32643_original_sum": {
+    "value": 704090585.8748236,
+    "units": "m^2; summed ward areas, overlaps counted"
+  },
+  "ward_repair": {
+    "method": "shapely.make_valid applied to each ward before dissolve; raw union failed on invalid input",
+    "feature_count": 243,
+    "all_valid": true,
+    "area_sum_m2": 717125268.74946,
+    "area_change_pct_vs_original_sum": 1.851279243911641
+  },
+  "dissolved_city": {
+    "feature_count": 1,
+    "geometry_type": "Polygon",
+    "valid": true,
+    "crs": "EPSG:32643",
+    "post_dissolve_repair": "not needed; dissolved geometry valid",
+    "area_m2": 717125265.2774681,
+    "area_change_pct_vs_original_summed_wards": 1.851278750794405,
+    "note": "Dissolved city area excludes overlapping ward areas; its change vs summed original wards includes both repair and removal of overlaps."
+  },
+  "outputs": [
+    "data/boundary/bengaluru_city_dissolved.geojson",
+    "data/boundary/bengaluru_wards_repaired.geojson",
+    "data/boundary/boundary_report.json",
+    "data/boundary/boundary_report.md"
+  ]
+}

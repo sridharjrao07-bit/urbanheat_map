@@ -1,0 +1,29 @@
+{
+  "n": 10,
+  "label": "Pilot-scale validation; independent site count, n=10 expected",
+  "dataset_type": "synthetic_smoke_test",
+  "pearson_r": 0.7352124304862357,
+  "pearson_p": 0.015398286749082252,
+  "spearman_rho": 0.6848484848484848,
+  "spearman_p": 0.028882797506732765,
+  "pearson_r_95pct_bootstrap_ci": [
+    0.19779299307343884,
+    0.977342960232662
+  ],
+  "pearson_r_95pct_fisher_ci": [
+    0.19657584597351407,
+    0.9329638646395275
+  ],
+  "spearman_rho_95pct_bootstrap_ci": [
+    0.0,
+    1.0
+  ],
+  "satellite_city_mean_lst_c": 33.36154556274414,
+  "warning": "Ground UHI is generally an air-temperature anomaly; satellite LST anomaly is surface temperature. Correlation is exploratory and RMSE is withheld unless measured_lst_c is supplied and commensurate.",
+  "disclaimer": {
+    "model_attribution": "Feature importance is model attribution, not causal.",
+    "validation": "Pilot-scale validation, n=10; not citywide accuracy.",
+    "scenario": "Model sensitivity, not cooling forecast.",
+    "dataset": "Synthetic smoke-test run, not Bengaluru results."
+  }
+}

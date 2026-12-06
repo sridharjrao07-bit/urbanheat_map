@@ -1,0 +1,11 @@
+site_id,timestamp_iso8601,sensor_type,measurement_type,measured_uhi_c,measured_lst_c,reference_definition,notes,is_example,sample_data_type
+SYN01,2024-01-01T10:15:00+05:30,simulated sensor; smoke-test only,air_temperature,-0.2431859155780452,,synthetic city-mean anomaly,SYNTHETIC ONLY; not a field observation,False,synthetic_smoke_test
+SYN02,2024-01-01T10:15:00+05:30,simulated sensor; smoke-test only,air_temperature,-0.2534418204546741,,synthetic city-mean anomaly,SYNTHETIC ONLY; not a field observation,False,synthetic_smoke_test
+SYN03,2024-01-01T10:15:00+05:30,simulated sensor; smoke-test only,air_temperature,-0.4743638004544205,,synthetic city-mean anomaly,SYNTHETIC ONLY; not a field observation,False,synthetic_smoke_test
+SYN04,2024-01-01T10:15:00+05:30,simulated sensor; smoke-test only,air_temperature,-0.9262857131935545,,synthetic city-mean anomaly,SYNTHETIC ONLY; not a field observation,False,synthetic_smoke_test
+SYN05,2024-01-01T10:15:00+05:30,simulated sensor; smoke-test only,air_temperature,-1.2040278827244464,,synthetic city-mean anomaly,SYNTHETIC ONLY; not a field observation,False,synthetic_smoke_test
+SYN06,2024-01-01T10:15:00+05:30,simulated sensor; smoke-test only,air_temperature,0.33835894879031675,,synthetic city-mean anomaly,SYNTHETIC ONLY; not a field observation,False,synthetic_smoke_test
+SYN07,2024-01-01T10:15:00+05:30,simulated sensor; smoke-test only,air_temperature,0.517516311627729,,synthetic city-mean anomaly,SYNTHETIC ONLY; not a field observation,False,synthetic_smoke_test
+SYN08,2024-01-01T10:15:00+05:30,simulated sensor; smoke-test only,air_temperature,-1.0343648010156687,,synthetic city-mean anomaly,SYNTHETIC ONLY; not a field observation,False,synthetic_smoke_test
+SYN09,2024-01-01T10:15:00+05:30,simulated sensor; smoke-test only,air_temperature,-0.26144572770119623,,synthetic city-mean anomaly,SYNTHETIC ONLY; not a field observation,False,synthetic_smoke_test
+SYN10,2024-01-01T10:15:00+05:30,simulated sensor; smoke-test only,air_temperature,-0.8367445162542226,,synthetic city-mean anomaly,SYNTHETIC ONLY; not a field observation,False,synthetic_smoke_test

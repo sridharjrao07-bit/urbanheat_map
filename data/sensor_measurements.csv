@@ -1,0 +1,4 @@
+site_id,timestamp_iso8601,sensor_type,measurement_type,measured_uhi_c,measured_lst_c,reference_definition,notes,is_example
+EXAMPLE-1,,,,,,,Example only; not a real measurement. Replace this row.,true
+EXAMPLE-2,,,,,,,Example only; not a real measurement. Replace this row.,true
+EXAMPLE-3,,,,,,,Example only; not a real measurement. Replace this row.,true

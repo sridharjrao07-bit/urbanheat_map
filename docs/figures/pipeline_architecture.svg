@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="450" viewBox="0 0 1200 450" role="img" aria-labelledby="title desc">
+  <title id="title">Bengaluru pilot urban heat mapping workflow</title>
+  <desc id="desc">Landsat surface temperature and spectral predictors feed a pixel-level Random Forest. Ground sensor sites are held out for pilot validation. Outputs include context maps and an offline demo.</desc>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#54736e"/></marker></defs>
+  <rect width="1200" height="450" fill="#f4f7f5"/>
+  <text x="40" y="48" font-family="Arial,sans-serif" font-size="26" font-weight="700" fill="#153b37">Bengaluru city-scale heat workflow (planned; data inputs pending)</text>
+  <g font-family="Arial,sans-serif">
+    <rect x="40" y="105" width="270" height="120" rx="14" fill="#dbece7" stroke="#4d8c7f" stroke-width="2"/>
+    <text x="60" y="145" font-size="21" font-weight="700" fill="#153b37">Landsat 8/9 L2</text>
+    <text x="60" y="178" font-size="16" fill="#244b46">LST + indices, 30 m grid</text>
+    <text x="60" y="203" font-size="15" fill="#244b46">Display aggregated to ~100 m</text>
+
+    <rect x="390" y="105" width="300" height="120" rx="14" fill="#e7e5f4" stroke="#716caa" stroke-width="2"/>
+    <text x="415" y="145" font-size="21" font-weight="700" fill="#2f2c5d">Pixel-level RF</text>
+    <text x="415" y="178" font-size="16" fill="#39365e">Spatial blocks + baselines</text>
+    <text x="415" y="203" font-size="15" fill="#39365e">Water screened; spread mapped</text>
+
+    <rect x="770" y="70" width="385" height="105" rx="14" fill="#fff0d7" stroke="#c58a32" stroke-width="2"/>
+    <text x="795" y="110" font-size="20" font-weight="700" fill="#5a3c13">10 ground sites held out</text>
+    <text x="795" y="140" font-size="16" fill="#5a3c13">Pilot association + wide CIs (n=10)</text>
+
+    <rect x="770" y="205" width="385" height="105" rx="14" fill="#dce9f8" stroke="#5f83b3" stroke-width="2"/>
+    <text x="795" y="245" font-size="20" font-weight="700" fill="#1d3d62">Maps + charts + offline Leaflet</text>
+    <text x="795" y="275" font-size="16" fill="#1d3d62">Spatial context; sensors are measured truth</text>
+  </g>
+  <path d="M310 165 H380" stroke="#54736e" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M690 145 C725 145 730 122 760 122" fill="none" stroke="#54736e" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M690 190 C730 190 730 255 760 255" fill="none" stroke="#54736e" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M310 205 C520 350 690 330 760 280" fill="none" stroke="#54736e" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="40" y="385" font-family="Arial,sans-serif" font-size="16" fill="#405b56">RF predicts the satellite LST product from spectral predictors; it does not predict air temperature or establish causality.</text>
+</svg>
