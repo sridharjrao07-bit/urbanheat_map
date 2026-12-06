@@ -27,6 +27,7 @@
     </div>
     <script>window.L_DISABLE_3D = true;</script>
     <script src="leaflet/leaflet.js"></script>
+    <script src="city-scale-config.js"></script>
     <script src="city-scale-overlay.js"></script>
     <script>
       const map = L.map('map', {
@@ -36,8 +37,7 @@
         preferCanvas: true
       }).setView([12.9716, 77.5946], 11);
       window.uhimsMap = map;
-      // The JavaFX bridge may configure window.CITY_SCALE_CONFIG, then call
-      // initializeCityScaleOverlay(window.uhimsMap) when city data is ready.
+      window.cityScaleOverlay = initializeCityScaleOverlay(map);
       window.invalidateHeatMapSize = () => setTimeout(() => map.invalidateSize(true), 180);
       window.addEventListener('resize', window.invalidateHeatMapSize);
 

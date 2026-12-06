@@ -3,10 +3,10 @@ package com.uhims.config;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
@@ -21,6 +21,26 @@ public final class DatabaseConnection {
 
   public static Connection open() throws SQLException {
     return pool().getConnection();
+  }
+
+  /** Opens a one-off owner connection for the explicit administrator-provisioning command. */
+  public static Connection openOwner() throws SQLException {
+    Map<String, String> dotEnv = loadDotEnv(Path.of(".env"));
+    Properties properties = loadProperties(dotEnv);
+    String url = resolve("UHIMS_DB_OWNER_URL", dotEnv, properties);
+    if (url == null) url = resolve("UHIMS_DB_URL", dotEnv, properties, "SUPABASE_DB_URL");
+    String user = resolve("UHIMS_DB_OWNER_USER", dotEnv, properties);
+    String password = resolve("UHIMS_DB_OWNER_PASSWORD", dotEnv, properties);
+    if (url == null || user == null || password == null) {
+      throw new SQLException(
+          "Configure UHIMS_DB_OWNER_URL, UHIMS_DB_OWNER_USER, and UHIMS_DB_OWNER_PASSWORD for --create-admin.");
+    }
+    if (!url.contains("sslmode=")) url += (url.contains("?") ? "&" : "?") + "sslmode=require";
+
+    Properties credentials = new Properties();
+    credentials.setProperty("user", user);
+    credentials.setProperty("password", password);
+    return DriverManager.getConnection(url, credentials);
   }
 
   public static void shutdown() {
@@ -42,14 +62,14 @@ public final class DatabaseConnection {
   }
 
   private static HikariDataSource createPool() throws SQLException {
-    Properties properties = loadProperties();
     Map<String, String> dotEnv = loadDotEnv(Path.of(".env"));
-    String url = resolve("SUPABASE_DB_URL", dotEnv, properties);
-    String user = resolve("SUPABASE_DB_USER", dotEnv, properties);
-    String password = resolve("SUPABASE_DB_PASSWORD", dotEnv, properties);
+    Properties properties = loadProperties(dotEnv);
+    String url = resolve("UHIMS_DB_URL", dotEnv, properties, "SUPABASE_DB_URL");
+    String user = resolve("UHIMS_DB_USER", dotEnv, properties, "SUPABASE_DB_USER");
+    String password = resolve("UHIMS_DB_PASSWORD", dotEnv, properties, "SUPABASE_DB_PASSWORD");
     if (url == null || user == null || password == null) {
       throw new SQLException(
-          "Configure the Supabase database URL, user, and password (Session Pooler, port 5432, sslmode=require).");
+          "Configure UHIMS_DB_URL, UHIMS_DB_USER, and UHIMS_DB_PASSWORD (legacy SUPABASE_DB_* keys are supported). Remote URLs should use the Session Pooler on port 5432 with sslmode=require.");
     }
     if (!url.contains("sslmode=")) url += (url.contains("?") ? "&" : "?") + "sslmode=require";
 
@@ -57,7 +77,7 @@ public final class DatabaseConnection {
     config.setJdbcUrl(url);
     config.setUsername(user);
     config.setPassword(password);
-    config.setPoolName("uhims-supabase");
+    config.setPoolName("uhims-database");
     config.setConnectionInitSql("SET search_path TO public, extensions");
     config.setMaximumPoolSize(3);
     config.setMinimumIdle(1);
@@ -69,11 +89,16 @@ public final class DatabaseConnection {
     return new HikariDataSource(config);
   }
 
-  private static Properties loadProperties() throws SQLException {
+  private static Properties loadProperties(Map<String, String> dotEnv) throws SQLException {
     Properties properties = new Properties();
-    try (InputStream input =
-        DatabaseConnection.class.getClassLoader().getResourceAsStream("config.properties")) {
-      if (input != null) properties.load(input);
+    String configuredPath = System.getenv("UHIMS_CONFIG_FILE");
+    if (configuredPath == null || configuredPath.isBlank()) {
+      configuredPath = dotEnv.getOrDefault("UHIMS_CONFIG_FILE", "config.properties");
+    }
+    Path configPath = Path.of(configuredPath);
+    if (!Files.isRegularFile(configPath)) return properties;
+    try (var input = Files.newInputStream(configPath)) {
+      properties.load(input);
       return properties;
     } catch (IOException e) {
       throw new SQLException("Could not read application database configuration.", e);
@@ -87,6 +112,12 @@ public final class DatabaseConnection {
     if (value != null && !value.isBlank()) return value;
     value = properties.getProperty(key);
     return value == null || value.isBlank() ? null : value;
+  }
+
+  private static String resolve(
+      String key, Map<String, String> dotEnv, Properties properties, String legacyKey) {
+    String value = resolve(key, dotEnv, properties);
+    return value == null ? resolve(legacyKey, dotEnv, properties) : value;
   }
 
   private static Map<String, String> loadDotEnv(Path path) throws SQLException {

@@ -47,7 +47,7 @@ public class ReadingDAO implements ReadingWriter {
                 FROM public.temperature_readings r
                 JOIN public.locations l USING (location_id)
                 WHERE l.archived_at IS NULL
-                  AND r.temperature_c BETWEEN -10 AND 60 AND r.recorded_at <= now()
+                  AND r.recorded_at <= now()
                 """;
     try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(sql);
@@ -73,14 +73,14 @@ public class ReadingDAO implements ReadingWriter {
                        r.model_grid_cell
                 FROM public.locations l
                 LEFT JOIN public.temperature_readings r ON r.location_id = l.location_id
-                  AND r.temperature_c BETWEEN -10 AND 60 AND r.recorded_at <= now()
+                  AND r.recorded_at <= now()
                   AND (r.recorded_at >= ? AND r.recorded_at < ?
                     OR (l.is_reference AND r.recorded_at = (
                       SELECT max(prior.recorded_at)
                       FROM public.temperature_readings prior
                       WHERE prior.location_id = l.location_id AND prior.recorded_at < ?
                         AND prior.source::text <> 'Open-Meteo API'
-                        AND prior.temperature_c BETWEEN -10 AND 60 AND prior.recorded_at <= now()
+                        AND prior.recorded_at <= now()
                     )))
                 WHERE l.archived_at IS NULL
                 ORDER BY l.name, r.recorded_at
@@ -226,7 +226,7 @@ public class ReadingDAO implements ReadingWriter {
                 FROM public.temperature_readings r
                 JOIN public.locations l USING (location_id)
                 WHERE l.archived_at IS NULL
-                  AND r.temperature_c BETWEEN -10 AND 60 AND r.recorded_at <= now()
+                  AND r.recorded_at <= now()
                 ORDER BY r.recorded_at, l.code
                 """;
     try (Connection connection = connectionProvider.open();

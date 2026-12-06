@@ -1,15 +1,14 @@
-# Random Forest vs NDVI-only baseline
+# Random Forest and Baseline Comparison
 
-| Dataset | RF R² | RF RMSE (°C) | NDVI-only R² | NDVI-only RMSE (°C) | City-mean R² | Winner |
-|---|---:|---:|---:|---:|---:|---|
-| Synthetic smoke test | 0.861 | 0.774 | 0.877 | 0.728 | -0.107 | NDVI-only |
-| Real Bengaluru — Planetary Computer, LC09_L2SP_144051_20240505_02_T1 | 0.301 | 2.562 | 0.071 | 2.952 | -0.033 | RF (ΔR²=0.229) |
+All results below use deterministic 5 km spatial GroupKFold cross-validation (seed 20261202). Real-scene predictors and LST were area-averaged from the 30 m export grid to an approximately 100 m grid before sampling and training. This aggregation addresses the coarser native thermal support; it does not create new spatial detail. The real-data metrics describe same-scene LST reconstruction, not air-temperature accuracy or independent field validation.
 
-The NDVI-only baseline wins the synthetic smoke test because the synthetic generator constructs LST approximately linearly in NDVI. A one-feature linear model can recover that simple target; the extra predictors and nonlinear RF do not guarantee improvement. These values describe only the synthetic fixture and are not Bengaluru results.
+| Dataset | RF R² | RF RMSE (°C) | Linear all predictors R² | Linear all predictors RMSE (°C) | Gradient boosting R² | Gradient boosting RMSE (°C) | NDVI-only R² | NDVI-only RMSE (°C) | City-mean R² | City-mean RMSE (°C) | Best tested model |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| Synthetic smoke test | 0.861 | 0.774 | 0.868 | 0.755 | 0.860 | 0.778 | 0.877 | 0.728 | -0.107 | 2.185 | NDVI-only |
+| Real Bengaluru, LC09_L2SP_144051_20240505_02_T1 | 0.375 | 2.421 | 0.370 | 2.430 | 0.386 | 2.400 | 0.109 | 2.891 | -0.029 | 3.106 | Gradient boosting |
 
-Prior Bengaluru studies provide context for testing vegetation predictors, not evidence about this unrun model. Sussman et al. (2021) report vegetation as a primary control on urban heat in Bengaluru ([DOI 10.1016/j.uclim.2021.100881](https://doi.org/10.1016/j.uclim.2021.100881)). Sussman, Dai, and Zhou (2025) find that modeled increases in vegetation were associated with lower urban LST ([DOI 10.1007/s00704-024-05348-0](https://doi.org/10.1007/s00704-024-05348-0)). Neither citation substitutes for a real local holdout comparison. On the Planetary Computer scene identified in the supplied acquisition transcript, RF wins over the NDVI-only baseline by 0.229 R². The real run used the six scene-provided raster predictors (including ST_QA), while the synthetic legacy run used eleven predictors, so their model configurations differ. The acquisition transcript reported a QA_PIXEL NaN-to-uint16 cast warning; the acquisition script was corrected to exclude non-finite QA values, but these saved rasters were not regenerated.
+The NDVI-only linear baseline beats the RF on the synthetic smoke test by 0.016 R². The checked-in generator does not define a purely linear-in-NDVI target: it combines NDVI, NDBI, NDWI, albedo, a spatial sine term, and noise. NDVI has the largest explicit coefficient, while several derived predictors are strongly correlated, so a one-variable linear projection can score well on this small synthetic fixture. The measured comparison is reported as generated; the fixture was not changed to favor either model.
 
-On Planetary Computer scene LC09_L2SP_144051_20240505_02_T1, the six-feature RF outperforms the NDVI-only baseline by 0.229 R² (0.301 versus 0.071); no field validation was available.
+On the real single-scene run, RF exceeds the NDVI-only baseline by 0.266 R² (0.375 vs 0.109), while the fixed gradient-boosting baseline scores 0.011 R² higher than RF (0.386 vs 0.375; RMSE improves by 0.021 °C). No hyperparameters were selected against these holdout folds. NDBI has the largest RF feature importance (0.497) and NDVI is 0.101; this is model attribution, not causal evidence. Bengaluru research has reported vegetation as a leading factor for its specific long-term MODIS/ERA5 seasonal analysis ([Sussman et al., 2021](https://doi.org/10.1016/j.uclim.2021.100881)) and later vegetation analysis ([Sussman, Dai & Zhou, 2025](https://doi.org/10.1007/s00704-024-05348-0)). Those studies use different periods, sensors, scales, and methods; they do not establish what should rank highest in this single-scene Landsat model. The NDBI result is therefore reported as observed, without claiming agreement with or contradiction of those studies.
 
-
-Scene: LC09_L2SP_144051_20240505_02_T1, acquired 2024-05-05, cloud 0.02%.
+A single-feature baseline outperforming an 11-feature ensemble is a legitimate finding, not a failure. It is reported because model selection must be evidence-driven.

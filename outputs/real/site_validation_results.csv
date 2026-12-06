@@ -1,1 +1,1 @@
-site_id,name,area_type,is_reference,longitude,latitude,is_example_x,NDVI,NDBI,NDWI,albedo,built_intensity,ST_QA,LST_C,timestamp_iso8601,sensor_type,measurement_type,measured_uhi_c,measured_lst_c,reference_definition,notes,is_example_y,satellite_lst_anomaly_c,rf_predicted_lst_c
+site_id,name,area_type,is_reference,longitude,latitude,is_example_x,NDVI,NDBI,NDWI,albedo,built_intensity,ST_QA,lst_c,LST_C,timestamp_iso8601,sensor_type,measurement_type,measured_uhi_c,measured_lst_c,reference_definition,notes,is_example_y,satellite_lst_anomaly_c,rf_predicted_lst_c

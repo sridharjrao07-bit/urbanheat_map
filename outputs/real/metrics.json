@@ -1,23 +1,79 @@
 {
   "seed": 20261202,
-  "dataset_type": "real_landsat_planetary_computer_user_supplied",
+  "dataset_type": "real_landsat_scene",
   "cv_type": "GroupKFold by projected spatial blocks",
+  "source_pixel_sample_n": 8000,
   "pixel_sample_n": 8000,
   "spatial_holdout_n": 8000,
-  "spatial_holdout_R2": 0.3007013804655082,
-  "spatial_holdout_RMSE_C": 2.56174290126193,
-  "city_mean_baseline_R2": -0.0332826579197012,
-  "city_mean_baseline_RMSE_C": 3.1139653533663405,
-  "NDVI_only_linear_baseline_R2": 0.07139922908173435,
-  "NDVI_only_linear_baseline_RMSE_C": 2.952016128222345,
+  "training_support_m": 100.0,
+  "support_aggregation_applied": true,
+  "acquisition": {
+    "scene_id": "LC09_L2SP_144051_20240505_02_T1",
+    "date": "2024-05-05",
+    "datetime_utc": "2024-05-05T05:10:28.588625Z",
+    "cloud_cover_percent": 0.02,
+    "wrs_path": 144,
+    "wrs_row": 51,
+    "acquisition_method": "Planetary Computer STAC; values transcribed from the user-supplied acquisition console log",
+    "verification": "The supplied log is the provenance artifact. This repository did not independently re-query the catalog item."
+  },
+  "spatial_holdout_R2": 0.3747092498744836,
+  "spatial_holdout_RMSE_C": 2.4214771462246687,
+  "city_mean_baseline_R2": -0.02861040386283542,
+  "city_mean_baseline_RMSE_C": 3.105738092270332,
+  "NDVI_only_linear_baseline_R2": 0.10895111222617038,
+  "NDVI_only_linear_baseline_RMSE_C": 2.890614245610948,
   "spatial_block_size_m": 5000,
+  "provenance_status": "Scene details were transcribed from the user-supplied Planetary Computer acquisition log and archive provenance note; source item metadata were not independently re-queried.",
+  "model_comparison_5km": {
+    "random_forest": {
+      "R2": 0.3747092498744836,
+      "RMSE_C": 2.4214771462246687
+    },
+    "linear_all_features": {
+      "R2": 0.37019998976788193,
+      "RMSE_C": 2.4301926560427445
+    },
+    "gradient_boosting": {
+      "R2": 0.3857380658536902,
+      "RMSE_C": 2.400027256312325
+    },
+    "linear_NDVI_only": {
+      "R2": 0.10895111222617038,
+      "RMSE_C": 2.890614245610948
+    },
+    "city_mean": {
+      "R2": -0.02861040386283542,
+      "RMSE_C": 3.105738092270332
+    }
+  },
+  "st_qa_sensitivity_comparison": {
+    "without_ST_QA": {
+      "R2": 0.3747092498744836,
+      "RMSE_C": 2.4214771462246687
+    },
+    "with_ST_QA": {
+      "R2": 0.44481081314723125,
+      "RMSE_C": 2.281706985075501
+    },
+    "interpretation": "ST_QA is a surface-temperature uncertainty layer, not a physical driver; it is excluded from the production model and model attribution."
+  },
+  "model_features": [
+    "NDVI",
+    "NDBI",
+    "NDWI",
+    "albedo",
+    "built_intensity"
+  ],
+  "uncertainty_features_excluded": [
+    "ST_QA"
+  ],
   "feature_importances": {
-    "NDVI": 0.102656231242064,
-    "NDBI": 0.3439264922861458,
-    "NDWI": 0.10476674805362649,
-    "albedo": 0.12818233633153692,
-    "built_intensity": 0.13403728280643074,
-    "ST_QA": 0.1864309092801962
+    "NDVI": 0.10110443329004828,
+    "NDBI": 0.4973740472980044,
+    "NDWI": 0.12307320419035804,
+    "albedo": 0.1378403289493132,
+    "built_intensity": 0.14060798627227605
   },
   "disclaimer": {
     "model_attribution": "Feature importance is model attribution, not causal.",
@@ -26,7 +82,5 @@
     "dataset": "Real-data status depends on source provenance; do not use seed.sql observations.",
     "metric": "Spatial-holdout metrics reproduce same-scene Landsat LST; not ground truth."
   },
-  "note": "Pixel holdout scores assess reproduction of same-scene Landsat LST, not independent sensor accuracy.",
-  "provenance_status": "Planetary Computer acquisition transcript supplied by the user identifies LC09_L2SP_144051_20240505_02_T1 (2024-05-05, 0.02% cloud); all four output byte sizes match the transcript. The transcript includes a RuntimeWarning when NaN QA_PIXEL values were cast to uint16. The acquisition script now excludes non-finite QA values; the supplied rasters were not regenerated in this session.",
-  "qa_mask_note": "Acquisition transcript reported invalid value encountered in cast for QA_PIXEL NaNs. The saved outputs match that transcript by byte size. Updated acquisition script now excludes non-finite QA values; saved outputs were not regenerated after this fix."
+  "note": "Pixel holdout scores assess reproduction of same-scene Landsat LST, not independent sensor accuracy."
 }

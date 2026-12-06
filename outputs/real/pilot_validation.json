@@ -2,7 +2,7 @@
   "status": "skipped",
   "n": 0,
   "reason": "No real sensor data supplied. Pilot validation skipped. Pixel-level metrics only.",
-  "dataset_type": "real_landsat_planetary_computer_user_supplied",
+  "dataset_type": "real_landsat_scene",
   "disclaimer": {
     "model_attribution": "Feature importance is model attribution, not causal.",
     "validation": "Pilot-scale validation, n=10; no real field data supplied.",

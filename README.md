@@ -1,4 +1,4 @@
-**Real Landsat result:** RF spatial-holdout R² 0.301 / RMSE 2.562 °C; NDVI-only R² 0.071 / RMSE 2.952 °C; city-mean R² −0.033. The RF wins by ΔR² 0.229 on scene `LC09_L2SP_144051_20240505_02_T1`. These are same-scene pixel metrics, not field validation. See [the full comparison](docs/RF_VS_NDVI_BASELINE.md).
+**Real Landsat result:** At approximately 100 m training support, 5 km spatial holdout RF R² 0.375 / RMSE 2.421 °C; NDVI-only R² 0.109 / RMSE 2.891 °C; city-mean R² −0.029. Gradient boosting scored 0.386 / 2.400 °C and was the best tested model; RF exceeds NDVI-only by 0.266 R². Scene: `LC09_L2SP_144051_20240505_02_T1`. These same-scene LST reconstruction metrics are not field validation. Full comparisons and provenance are in [the baseline report](docs/RF_VS_NDVI_BASELINE.md) and [real metrics](outputs/real/metrics.json).
 
 # Bengaluru Urban Heat Monitor
 
@@ -13,7 +13,7 @@ Bengaluru Urban Heat Monitor is a JavaFX desktop application for comparing tempe
 
 Requirements: Java 17+, Maven 3.9+, and Docker Compose.
 
-1. Copy `.env.example` to `.env` and replace the owner/app password placeholders. Set `SUPABASE_DB_PASSWORD` to the same value as `UHIMS_APP_DB_PASSWORD`.
+1. Copy `.env.example` to `.env` and replace the owner/app password placeholders. Keep `UHIMS_DB_PASSWORD` equal to `UHIMS_APP_DB_PASSWORD`; retain separate owner credentials for migrations and `--create-admin`.
 2. Start local PostGIS. Compose applies Flyway migrations and loads illustrative seed rows.
 
    ```powershell
@@ -53,9 +53,11 @@ The database schema is versioned in [Flyway migrations](src/main/resources/db/mi
 
 ## Results and interpretation
 
-The real-data result above comes from a single Landsat 9 Level-2 scene. Its spatial holdout tests how well the model reproduces that scene's LST pixels; it does not measure independent air-temperature accuracy. No real field sensor data was supplied, so pilot field validation was skipped. Feature importance is model attribution, not causal evidence. The NDVI perturbation is model sensitivity, not a cooling forecast.
+The real-data result above comes from one Landsat 9 Level-2 scene acquired 2024-05-05 (reported cloud cover 0.02%; details transcribed from the user-supplied acquisition log). The 30 m export grid was aggregated to approximately 100 m for training to reflect coarser thermal support. Its spatial holdout tests same-scene LST reconstruction; it does not measure independent air-temperature accuracy. No real field sensor data was supplied, so pilot validation was skipped. Feature importance is model attribution, not causal evidence. The NDVI perturbation is model sensitivity, not a cooling forecast.
 
-The reproducible synthetic smoke test is documented separately: spatial-block RF R² 0.861 / RMSE 0.774 °C; NDVI-only R² 0.877 / RMSE 0.728 °C; city-mean R² −0.107 / RMSE 2.185 °C. NDVI-only wins because the synthetic target is approximately linear in NDVI. These are synthetic values, not Bengaluru results. See [the comparison report](docs/RF_VS_NDVI_BASELINE.md).
+The JavaFX Leaflet view includes optional satellite/model raster layers and 243 single-scene ward summaries. Ten bundled map coordinates are illustrative examples, not measured sites. Regenerate those app assets after updating the real run with `python analysis/ward_zonal_stats.py` and `python analysis/build_city_scale_app_assets.py`.
+
+The reproducible synthetic smoke test is documented separately: spatial-block RF R² 0.861 / RMSE 0.774 °C; NDVI-only R² 0.877 / RMSE 0.728 °C; city-mean R² −0.107 / RMSE 2.185 °C. The generator includes multiple predictor terms, a spatial term, and noise; NDVI has the largest explicit coefficient and correlated predictors let the one-feature baseline score well on this small fixture. These are synthetic values, not Bengaluru results. See [the comparison report](docs/RF_VS_NDVI_BASELINE.md).
 
 ## Limitations
 

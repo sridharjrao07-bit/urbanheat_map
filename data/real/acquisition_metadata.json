@@ -1,0 +1,10 @@
+{
+  "scene_id": "LC09_L2SP_144051_20240505_02_T1",
+  "date": "2024-05-05",
+  "datetime_utc": "2024-05-05T05:10:28.588625Z",
+  "cloud_cover_percent": 0.02,
+  "wrs_path": 144,
+  "wrs_row": 51,
+  "acquisition_method": "Planetary Computer STAC; values transcribed from the user-supplied acquisition console log",
+  "verification": "The supplied log is the provenance artifact. This repository did not independently re-query the catalog item."
+}

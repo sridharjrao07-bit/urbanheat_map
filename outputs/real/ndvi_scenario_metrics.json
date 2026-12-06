@@ -1,10 +1,10 @@
 {
-  "dataset_type": "user_supplied_landsat_scene",
-  "scenario": "NDVI multiplied by 1.2 then clipped to [-1,1]",
-  "mean_predicted_delta_C": -0.12717358767986298,
-  "median_predicted_delta_C": -0.04907989501953125,
-  "mean_cooling_sensitivity_C": 0.2495328038930893,
-  "fraction_pixels_predicted_cooler": 0.32555310734589915,
-  "interpretation": "Model sensitivity, not cooling forecast; correlational only.",
+  "dataset_type": "real_landsat_scene",
+  "scenario": "Additive NDVI +0.10, clipped to [-1,1]; built_intensity recomputed as NDBI - NDVI",
+  "mean_predicted_delta_C": -0.4943424463272095,
+  "median_predicted_delta_C": -0.3538703918457031,
+  "mean_negative_sensitivity_C": 0.6900646686553955,
+  "fraction_pixels_with_negative_sensitivity": 0.3893701961304002,
+  "interpretation": "Model sensitivity, not cooling forecast; NDBI and albedo remain observed, so this is not a physical land-cover conversion. Off-support RF outputs are not interpreted.",
   "disclaimer": "Model sensitivity, not cooling forecast."
 }
