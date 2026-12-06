@@ -1,0 +1,32 @@
+{
+  "seed": 20261202,
+  "dataset_type": "real_landsat_planetary_computer_user_supplied",
+  "cv_type": "GroupKFold by projected spatial blocks",
+  "pixel_sample_n": 8000,
+  "spatial_holdout_n": 8000,
+  "spatial_holdout_R2": 0.3007013804655082,
+  "spatial_holdout_RMSE_C": 2.56174290126193,
+  "city_mean_baseline_R2": -0.0332826579197012,
+  "city_mean_baseline_RMSE_C": 3.1139653533663405,
+  "NDVI_only_linear_baseline_R2": 0.07139922908173435,
+  "NDVI_only_linear_baseline_RMSE_C": 2.952016128222345,
+  "spatial_block_size_m": 5000,
+  "feature_importances": {
+    "NDVI": 0.102656231242064,
+    "NDBI": 0.3439264922861458,
+    "NDWI": 0.10476674805362649,
+    "albedo": 0.12818233633153692,
+    "built_intensity": 0.13403728280643074,
+    "ST_QA": 0.1864309092801962
+  },
+  "disclaimer": {
+    "model_attribution": "Feature importance is model attribution, not causal.",
+    "validation": "Pilot-scale validation, n=10 expected; pixel holdout is not independent field validation.",
+    "scenario": "Model sensitivity, not cooling forecast.",
+    "dataset": "Real-data status depends on source provenance; do not use seed.sql observations.",
+    "metric": "Spatial-holdout metrics reproduce same-scene Landsat LST; not ground truth."
+  },
+  "note": "Pixel holdout scores assess reproduction of same-scene Landsat LST, not independent sensor accuracy.",
+  "provenance_status": "Planetary Computer acquisition transcript supplied by the user identifies LC09_L2SP_144051_20240505_02_T1 (2024-05-05, 0.02% cloud); all four output byte sizes match the transcript. The transcript includes a RuntimeWarning when NaN QA_PIXEL values were cast to uint16. The acquisition script now excludes non-finite QA values; the supplied rasters were not regenerated in this session.",
+  "qa_mask_note": "Acquisition transcript reported invalid value encountered in cast for QA_PIXEL NaNs. The saved outputs match that transcript by byte size. Updated acquisition script now excludes non-finite QA values; saved outputs were not regenerated after this fix."
+}

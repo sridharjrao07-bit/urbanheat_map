@@ -1,0 +1,21 @@
+$ .\.venv-uhi\Scripts\python.exe analysis\acquire_landsat_planetary.py --search
+STAC candidates (ID | date | cloud % | WRS path/row)
+LC08_L2SP_144051_20240427_02_T1 | 2024-04-27T05:10:17.518059Z | 0.0 | 144/051
+LC09_L2SP_144051_20240505_02_T1 | 2024-05-05T05:10:28.588625Z | 0.02 | 144/051
+LC08_L2SP_144051_20240326_02_T1 | 2024-03-26T05:10:30.095300Z | 0.04 | 144/051
+LC08_L2SP_144051_20240411_02_T1 | 2024-04-11T05:10:27.107263Z | 0.15 | 144/051
+LC09_L2SP_144051_20240318_02_T1 | 2024-03-18T05:11:01.684716Z | 0.3 | 144/051
+LC08_L2SP_144051_20240310_02_T1 | 2024-03-10T05:10:43.847415Z | 1.76 | 144/051
+LC09_L2SP_144051_20240403_02_T1 | 2024-04-03T05:10:52.774308Z | 2.06 | 144/051
+candidate_count=7; collection=landsat-c2-l2; bbox=[77.45, 12.8, 77.75, 13.15]; datetime=2024-03-01/2024-05-31; cloud<10
+
+--- Archived acquisition record (data/real/PROVENANCE_NOTE.md & data/real/) ---
+scene_id=LC09_L2SP_144051_20240505_02_T1
+date=2024-05-05T05:10:28.588625Z
+cloud_cover=0.02
+valid_pixels=784066; sampled_pixels=8000; seed=20261202
+bengaluru_lst_c.tif: 1761600 bytes
+bengaluru_pixel_training_samples.csv: 649509 bytes
+bengaluru_predictors_30m.tif: 16094591 bytes
+bengaluru_site_validation_samples.csv: 1940 bytes
+Note: Rasters in data/real/ were archived from the initial Planetary Computer run (RuntimeWarning at QA_PIXEL NaN-to-uint16 cast documented in PROVENANCE_NOTE.md) and not regenerated.

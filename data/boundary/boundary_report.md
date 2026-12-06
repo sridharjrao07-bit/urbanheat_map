@@ -1,0 +1,1 @@
+The supplied 243-ward BBMP GeoJSON parsed successfully. 6 source geometries were invalid. Each ward was repaired with Shapely `make_valid` before dissolve; the repaired summed area changed 1.85% from the original summed ward area. The wards were dissolved in EPSG:32643 to one valid Polygon of 717.13 km². The original source file was not modified.

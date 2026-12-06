@@ -8,3 +8,10 @@ src/main/resources/config.properties
 *.iml
 .vscode/
 *.log
+
+.venv*/
+__pycache__/
+*.py[cod]
+/outputs/smoke_recheck/
+/outputs/random_forest.joblib
+/outputs/real/random_forest.joblib
