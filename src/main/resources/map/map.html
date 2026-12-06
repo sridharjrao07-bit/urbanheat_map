@@ -1,82 +1,169 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Discrete monitored sites</title>
+    <meta name="theme-color" content="#0e1a22">
+    <title>Bengaluru Urban Heat Monitor - Map</title>
     <link rel="stylesheet" href="leaflet/leaflet.css">
     <style>
       :root {
-        --primary: #0b5563;
-        --accent: #d9480f;
-        --ink: #16202b;
-        --muted: rgba(22, 32, 43, .62);
-        --line: rgba(22, 32, 43, .12);
-        --paper: #f3f5f7;
-        --surface: #ffffff;
+        --bg: #0e1a22;
+        --panel: rgba(20, 34, 44, .92);
+        --panel-solid: #14222c;
+        --ink: #e8eef1;
+        --muted: rgba(232, 238, 241, .62);
+        --line: rgba(232, 238, 241, .12);
+        --primary: #ff8a3d;
+        --mono: "JetBrains Mono", "Cascadia Mono", Consolas, Menlo, monospace;
       }
       * { box-sizing: border-box; }
       html, body, #map { height: 100%; margin: 0; }
-      body { font: 14px/1.5 "Segoe UI", Inter, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--paper); }
-      .leaflet-container { font: inherit; background: var(--paper); }
+      body { font: 14px/1.5 "Segoe UI", Inter, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--bg); }
+      .leaflet-container { font: inherit; background: var(--bg); }
+      /* Free light tiles inverted into a night basemap so heat layers stay the brightest thing on screen */
+      .night-tiles { filter: invert(1) hue-rotate(190deg) brightness(.78) contrast(.92) saturate(.35); }
+
+      /* Shared panel surface for every map control */
+      .panel,
+      .leaflet-control-layers,
+      .leaflet-bar {
+        background: var(--panel);
+        color: var(--ink);
+        border: 1px solid var(--line) !important;
+        border-radius: 10px !important;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, .35) !important;
+        backdrop-filter: blur(8px);
+      }
+      .panel { padding: 10px 12px; }
+      .leaflet-bar a {
+        background: transparent; color: var(--ink); border-bottom-color: var(--line);
+        width: 32px; height: 32px; line-height: 32px;
+      }
+      .leaflet-bar a:hover { background: rgba(255, 255, 255, .06); color: var(--primary); }
+      .leaflet-bar a:first-child { border-radius: 10px 10px 0 0; }
+      .leaflet-bar a:last-child { border-radius: 0 0 10px 10px; }
+
+      .leaflet-control-layers-expanded { padding: 10px 12px; }
+      .leaflet-control-layers label { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.4; margin: 4px 0; cursor: pointer; }
+      .leaflet-control-layers label > span { display: flex; align-items: center; gap: 8px; }
+      .leaflet-control-layers input { accent-color: var(--primary); margin: 0; }
+      .leaflet-control-layers-toggle { filter: invert(1) brightness(1.6); width: 36px; height: 36px; }
+      .leaflet-control-layers-separator { border-top-color: var(--line); }
+
+      .leaflet-control-attribution {
+        background: rgba(14, 26, 34, .75) !important; color: var(--muted);
+        border-radius: 6px 0 0 0; font-size: 11px;
+      }
+      .leaflet-control-attribution a { color: var(--ink); }
+
+      /* Signature: thermal scale strip */
+      .thermal-strip {
+        height: 3px; border-radius: 2px;
+        background: linear-gradient(90deg, #1c7ed6, #3a9d5d, #e0a800, #e8590c, #c92a2a);
+      }
+
+      .brand { display: flex; flex-direction: column; gap: 6px; min-width: 210px; }
+      .eyebrow { margin: 0; font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--primary); }
+      .brand-title { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.25; }
+      .brand-sub { margin: 0; font-size: 12px; color: var(--muted); }
+
       .control-btn {
-        position: absolute; z-index: 1000; top: 12px; right: 12px;
-        display: inline-flex; align-items: center; gap: 8px;
-        background: var(--surface); color: var(--ink);
-        border: 1px solid var(--line); border-radius: 8px;
-        padding: 8px 12px; font: inherit; font-size: 13px; font-weight: 600;
-        box-shadow: 0 2px 10px rgba(22, 32, 43, .10); cursor: pointer;
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        background: var(--primary); color: #1a0d04;
+        border: 0; border-radius: 8px;
+        padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 700;
+        box-shadow: 0 6px 18px rgba(255, 138, 61, .28); cursor: pointer;
       }
-      .control-btn:hover { border-color: rgba(22, 32, 43, .28); }
-      .control-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-      #showMap { display: none; position: static; box-shadow: none; }
-      .legend {
-        background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
-        padding: 12px 14px; min-width: 190px; box-shadow: 0 4px 16px rgba(22, 32, 43, .12);
+      .control-btn:hover { filter: brightness(1.08); }
+      .control-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+      .control-btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+      .control-btn.ghost:hover { border-color: var(--primary); color: var(--primary); }
+      #showMap { display: none; }
+
+      .opacity-control { display: flex; flex-direction: column; gap: 6px; font-size: 12px; min-width: 190px; }
+      .opacity-head { display: flex; justify-content: space-between; color: var(--muted); }
+      .opacity-value { font-family: var(--mono); color: var(--primary); font-weight: 700; }
+      .opacity-control input { width: 100%; accent-color: var(--primary); margin: 0; }
+
+      .legend { min-width: 200px; display: flex; flex-direction: column; gap: 8px; }
+      .legend-title { margin: 0; font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+      .legend-rows { display: flex; flex-direction: column; gap: 2px; }
+      .legend-row { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.8; }
+      .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px var(--panel-solid), 0 0 0 3px var(--line); }
+      .lst-bar { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #313695, #74add1, #ffffbf, #f46d43, #a50026); }
+      .lst-ticks { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+      .legend-divider { height: 1px; background: var(--line); margin: 2px 0; }
+
+      .disclaimer { max-width: 380px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+      .disclaimer strong { color: var(--ink); font-weight: 600; }
+
+      .leaflet-tooltip {
+        background: var(--panel-solid); color: var(--ink); border: 1px solid var(--line);
+        border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); font-size: 12.5px; padding: 6px 10px;
       }
-      .legend-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin: 0 0 2px; }
-      .legend-note { font-size: 12px; color: var(--muted); margin: 0 0 8px; }
-      .legend-scale { height: 4px; border-radius: 2px; margin: 0 0 10px; }
-      .legend-row { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.9; }
-      .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 0 0 3px var(--line); }
-      .leaflet-popup-content-wrapper { border-radius: 10px; box-shadow: 0 8px 28px rgba(22, 32, 43, .18); }
+      .leaflet-tooltip-left::before { border-left-color: var(--panel-solid); }
+      .leaflet-tooltip-right::before { border-right-color: var(--panel-solid); }
+
+      .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+        background: var(--panel-solid); color: var(--ink);
+        box-shadow: 0 14px 40px rgba(0, 0, 0, .45);
+      }
+      .leaflet-popup-content-wrapper { border-radius: 12px; border: 1px solid var(--line); }
       .leaflet-popup-content { margin: 14px 16px; min-width: 240px; max-width: 320px; }
+      .leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
       .popup-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
       .popup-name { font-size: 15px; font-weight: 700; margin: 0; }
       .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; white-space: nowrap; }
       .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
-      .metric { background: var(--paper); border-radius: 6px; padding: 6px 8px; }
+      .metric { background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
       .metric-label { display: block; font-size: 11px; color: var(--muted); }
-      .metric-value { display: block; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .metric-value { display: block; font-family: var(--mono); font-size: 15px; font-weight: 700; }
       .popup-detail { font-size: 12.5px; color: var(--muted); margin: 0 0 6px; }
       .popup-recs { margin: 8px 0 0; padding: 8px 0 0 16px; border-top: 1px solid var(--line); font-size: 12.5px; }
       .popup-recs li { margin-bottom: 4px; }
-      #fallback { display: none; padding: 20px; overflow: auto; height: 100%; }
-      .fallback-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
-      .fallback-head h3 { margin: 0 0 4px; font-size: 18px; }
+      .popup-recs li::marker { color: var(--primary); }
+
+      #fallback { display: none; padding: 24px; overflow: auto; height: 100%; }
+      .fallback-inner { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+      .fallback-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+      .fallback-head h1 { margin: 4px 0; font-size: 22px; text-wrap: balance; }
       #fallbackReason { margin: 0; color: var(--muted); }
-      .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+      .table-wrap { background: var(--panel-solid); border: 1px solid var(--line); border-radius: 12px; overflow: auto; }
       table { border-collapse: collapse; width: 100%; }
-      th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid rgba(22, 32, 43, .06); }
-      th { background: #f8fafb; font-size: 12px; font-weight: 700; color: var(--muted); }
-      td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+      th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--line); }
+      th { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+      td.num, th.num { text-align: right; }
+      td.num { font-family: var(--mono); }
       tr:last-child td { border-bottom: 0; }
-      tbody tr:hover { background: #f6f8fa; }
+      tbody tr:hover { background: rgba(255, 255, 255, .04); }
+
+      @media (max-width: 640px) {
+        .brand { min-width: 0; }
+        .brand-sub, .legend-note, .zone-legend { display: none; }
+        .brand-title { font-size: 14px; }
+        .disclaimer { max-width: 220px; font-size: 11px; }
+        .opacity-control { min-width: 150px; }
+        .legend { min-width: 150px; }
+      }
     </style>
   </head>
   <body>
-    <div id="map"></div>
-    <button id="showPoints" class="control-btn" type="button" onclick="showPointFallback()">Show point readings</button>
-    <div id="fallback">
-      <div class="fallback-head">
-        <div>
-          <h3>Monitored point readings</h3>
-          <p id="fallbackReason">Map tiles unavailable; showing monitored point data.</p>
+    <main id="map" aria-label="Urban heat map of Bengaluru"></main>
+    <section id="fallback" aria-labelledby="fallbackTitle">
+      <div class="fallback-inner">
+        <div class="thermal-strip" aria-hidden="true"></div>
+        <div class="fallback-head">
+          <div>
+            <p class="eyebrow">Bengaluru Urban Heat Monitor</p>
+            <h1 id="fallbackTitle">Monitored point readings</h1>
+            <p id="fallbackReason">Map tiles unavailable; showing monitored point data.</p>
+          </div>
+          <button id="showMap" class="control-btn ghost" type="button" onclick="showMapView()">Return to map</button>
         </div>
-        <button id="showMap" class="control-btn" type="button" onclick="showMapView()">Return to map</button>
+        <div class="table-wrap"><table id="points"></table></div>
       </div>
-      <div class="table-wrap"><table id="points"></table></div>
-    </div>
+    </section>
     <script>window.L_DISABLE_3D = true;</script>
     <script src="leaflet/leaflet.js"></script>
     <script src="city-scale-config.js"></script>
@@ -89,6 +176,34 @@
         preferCanvas: true
       }).setView([12.9716, 77.5946], 11);
       window.uhimsMap = map;
+
+      const brand = L.control({position: 'topleft'});
+      brand.onAdd = () => {
+        const div = L.DomUtil.create('div', 'panel brand');
+        div.innerHTML =
+          '<div class="thermal-strip" aria-hidden="true"></div>' +
+          '<p class="eyebrow">Urban Heat Monitor</p>' +
+          '<h1 class="brand-title">Bengaluru surface heat</h1>' +
+          '<p class="brand-sub">Modeled and satellite LST with ward summaries</p>';
+        return div;
+      };
+      brand.addTo(map);
+      map.zoomControl.setPosition('topleft');
+      map.removeControl(map.zoomControl);
+      map.addControl(map.zoomControl);
+
+      const pointsBtn = L.control({position: 'topright'});
+      pointsBtn.onAdd = () => {
+        const button = L.DomUtil.create('button', 'control-btn');
+        button.id = 'showPoints';
+        button.type = 'button';
+        button.textContent = 'Show point readings';
+        L.DomEvent.disableClickPropagation(button);
+        button.addEventListener('click', showPointFallback);
+        return button;
+      };
+      pointsBtn.addTo(map);
+
       window.cityScaleOverlay = initializeCityScaleOverlay(map);
       window.invalidateHeatMapSize = () => setTimeout(() => map.invalidateSize(true), 180);
       window.addEventListener('resize', window.invalidateHeatMapSize);
@@ -97,7 +212,7 @@
       const cartoUrl = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
       const attribution = '© OpenStreetMap contributors © CARTO';
       let tileErrors = 0;
-      let cartoTried = false;
+      let fallbackTried = false;
       let tileLayer;
       function useTiles(url) {
         tileErrors = 0;
@@ -105,12 +220,14 @@
           attribution,
           updateWhenIdle: true,
           keepBuffer: 2,
-          zoomAnimation: false
+          zoomAnimation: false,
+          className: 'night-tiles'
         }).addTo(map);
+        tileLayer.bringToBack();
         tileLayer.on('tileerror', () => {
           tileErrors++;
-          if (!cartoTried) {
-            cartoTried = true;
+          if (!fallbackTried) {
+            fallbackTried = true;
             map.removeLayer(tileLayer);
             useTiles(cartoUrl);
           } else if (tileErrors >= 2) {
@@ -128,29 +245,7 @@
         'Very High': '#c92a2a', 'Reference (baseline)': '#1c7ed6'
       };
       const sizes = {'Low': 6, 'Moderate': 8, 'High': 10, 'Very High': 12, 'Reference (baseline)': 8};
-      const legend = L.control({position: 'bottomright'});
-      legend.onAdd = () => {
-        const div = L.DomUtil.create('div', 'legend');
-        L.DomEvent.disableClickPropagation(div);
-        const title = L.DomUtil.create('p', 'legend-title', div);
-        title.textContent = 'Heat zone';
-        const note = L.DomUtil.create('p', 'legend-note', div);
-        note.textContent = 'Illustrative project thresholds';
-        const scale = L.DomUtil.create('div', 'legend-scale', div);
-        scale.style.background = 'linear-gradient(to right,' +
-          ['Reference (baseline)', 'Low', 'Moderate', 'High', 'Very High'].map(zone => colors[zone]).join(',') + ')';
-        for (const [zone, color] of Object.entries(colors)) {
-          const row = L.DomUtil.create('div', 'legend-row', div);
-          const swatch = L.DomUtil.create('span', 'swatch', row);
-          swatch.style.background = color;
-          swatch.setAttribute('aria-hidden', 'true');
-          const label = document.createElement('span');
-          label.textContent = zone === 'Reference (baseline)' ? 'Reference baseline' : zone;
-          row.appendChild(label);
-        }
-        return div;
-      };
-      legend.addTo(map);
+      window.heatZoneColors = colors;
 
       function el(tag, className, text) {
         const node = document.createElement(tag);
@@ -218,10 +313,10 @@
             const content = buildPopup(point, temp, uhi, priority);
             L.circleMarker([point.lat, point.lon], {
               radius: sizes[point.zone] || 6,
-              color: colors[point.zone] || '#777',
+              color: '#0e1a22',
               weight: 2,
               fillColor: point.reference ? colors['Reference (baseline)'] : colors[point.zone] || '#777',
-              fillOpacity: .78
+              fillOpacity: .9
             }).bindPopup(content).addTo(markers);
           }
           const row = document.createElement('tr');
@@ -238,22 +333,20 @@
 
       function showPointFallback() {
         document.getElementById('map').style.display = 'none';
-        document.getElementById('showPoints').style.display = 'none';
         document.getElementById('fallback').style.display = 'block';
         document.getElementById('showMap').style.display = 'inline-flex';
       }
       function showMapView() {
         document.getElementById('fallback').style.display = 'none';
         document.getElementById('map').style.display = 'block';
-        document.getElementById('showPoints').style.display = 'inline-flex';
         setTimeout(() => map.invalidateSize(true), 180);
       }
 
       setTimeout(() => {
         const tiles = Object.values(tileLayer._tiles || {}).map(tile => tile.el);
         if (tileErrors || tiles.some(tile => tile.complete && tile.naturalWidth === 0)) {
-          if (!cartoTried) {
-            cartoTried = true;
+          if (!fallbackTried) {
+            fallbackTried = true;
             map.removeLayer(tileLayer);
             useTiles(cartoUrl);
           } else {
