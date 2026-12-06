@@ -23,18 +23,22 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
-import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
+import javafx.scene.control.Separator;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.web.WebView;
 import javafx.stage.FileChooser;
@@ -88,34 +92,40 @@ public class DashboardView {
     date.setOnAction(event -> load(true));
     slot.setOnAction(event -> analyze());
     table.getColumns().add(column("Site", result -> result.location().name()));
-    table.getColumns().add(column("Temperature °C", result -> fmt(result.temperatureC())));
-    table.getColumns().add(column("UHI °C", result -> fmt(result.uhi())));
+    table
+        .getColumns()
+        .add(numeric(column("Temperature °C", result -> fmt(result.temperatureC()))));
+    table.getColumns().add(numeric(column("UHI °C", result -> fmt(result.uhi()))));
     table
         .getColumns()
         .add(
-            column(
-                "UHI contribution",
-                result ->
-                    result.uhi() == null
-                        ? "Unavailable"
-                        : fmt(HeatCalculatorService.uhiContribution(result.uhi()))));
+            numeric(
+                column(
+                    "UHI contribution",
+                    result ->
+                        result.uhi() == null
+                            ? "Unavailable"
+                            : fmt(HeatCalculatorService.uhiContribution(result.uhi())))));
+    TableColumn<HeatAnalysisResult, Object> zoneColumn =
+        column(
+            "Zone",
+            result -> result.location().reference() ? "Reference (baseline)" : result.zone());
+    zoneColumn.setCellFactory(ignored -> new ZoneBadgeCell());
+    table.getColumns().add(zoneColumn);
     table
         .getColumns()
         .add(
-            column(
-                "Zone",
-                result -> result.location().reference() ? "Reference (baseline)" : result.zone()));
-    table
-        .getColumns()
-        .add(
-            column(
-                "Priority score",
-                result ->
-                    result.priority() == null
-                        ? "Unavailable"
-                        : Integer.toString(result.roundedPriority())));
+            numeric(
+                column(
+                    "Priority score",
+                    result ->
+                        result.priority() == null
+                            ? "Unavailable"
+                            : Integer.toString(result.roundedPriority()))));
     table.getColumns().add(column("Action tier", HeatAnalysisResult::tier));
     table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+    table.setPlaceholder(
+        Theme.style(new Label("No analysis yet. Load readings or pick another date."), "muted"));
     table
         .getSelectionModel()
         .selectedItemProperty()
@@ -134,9 +144,11 @@ public class DashboardView {
             map,
             dayNight,
             new Tab("What-if", simulator),
-            new Tab("Locations", new LocationManagerPane(canWrite)),
-            new Tab("Collect readings", new CollectionPane(canWrite)),
-            new Tab("Report history", new ReportHistoryPane()));
+            new Tab("Locations", Theme.style(new LocationManagerPane(canWrite), "content-pane")),
+            new Tab("Collect readings", Theme.style(new CollectionPane(canWrite), "content-pane")),
+            new Tab("Report history", Theme.style(new ReportHistoryPane(), "content-pane")));
+    Theme.style(trend, "content-pane");
+    Theme.style(simulator, "content-pane");
     tabs.getTabs().forEach(tab -> tab.setClosable(false));
     PauseTransition resizeMap = new PauseTransition(Duration.millis(200));
     resizeMap.setOnFinished(
@@ -152,12 +164,64 @@ public class DashboardView {
                 trend.configure(sites, date.getValue());
             });
 
-    VBox root =
-        new VBox(8, new HBox(8, date, slot, analyze, reload, weather, pdf), activity, status, tabs);
-    root.setPadding(new Insets(12));
+    Theme.style(analyze, "primary");
+    Theme.style(weather, "accent");
+    Label dateLabel = Theme.style(new Label("Date"), "field-label");
+    dateLabel.setLabelFor(date);
+    Label slotLabel = Theme.style(new Label("Time slot"), "field-label");
+    slotLabel.setLabelFor(slot);
+    HBox controls =
+        new HBox(
+            10,
+            dateLabel,
+            date,
+            slotLabel,
+            slot,
+            analyze,
+            reload,
+            new Separator(Orientation.VERTICAL),
+            weather,
+            pdf);
+    controls.setAlignment(Pos.CENTER_LEFT);
+    Region toolbarSpacer = new Region();
+    HBox.setHgrow(toolbarSpacer, Priority.ALWAYS);
+    HBox toolbar = Theme.style(new HBox(10, controls, toolbarSpacer, activity), "toolbar-strip");
+    toolbar.setAlignment(Pos.CENTER_LEFT);
+    if (!canWrite) {
+      Label readOnlyHint =
+          Theme.style(new Label("Live fetch and PDF export need an admin account."), "muted");
+      controls.getChildren().add(readOnlyHint);
+    }
+
+    Region headerSpacer = new Region();
+    HBox.setHgrow(headerSpacer, Priority.ALWAYS);
+    Label userChip =
+        Theme.style(
+            new Label(currentUser.username() + "  ·  " + (canWrite ? "Admin" : "Read-only")),
+            "chip");
+    if (!canWrite) userChip.getStyleClass().add("read-only");
+    HBox header =
+        Theme.style(
+            new HBox(
+                12,
+                new VBox(
+                    2,
+                    Theme.style(new Label("BENGALURU"), "eyebrow"),
+                    Theme.style(new Label("Urban Heat Monitor"), "app-title")),
+                headerSpacer,
+                userChip),
+            "app-header");
+    header.setAlignment(Pos.CENTER_LEFT);
+
+    Theme.style(activity, "activity");
+    Theme.style(status, "status-banner");
+    status.setMaxWidth(Double.MAX_VALUE);
+    VBox body = Theme.style(new VBox(12, status, tabs), "dashboard-body");
     VBox.setVgrow(tabs, Priority.ALWAYS);
+    VBox root = new VBox(header, Theme.style(new Region(), "thermal-scale"), toolbar, body);
+    VBox.setVgrow(body, Priority.ALWAYS);
     stage.setTitle("Bengaluru Urban Heat Monitor");
-    stage.setScene(new Scene(root, 1100, 760));
+    stage.setScene(Theme.apply(new Scene(root, 1180, 800)));
     stage.show();
     web.getEngine()
         .load(Objects.requireNonNull(getClass().getResource("/map/map.html")).toExternalForm());
@@ -170,6 +234,43 @@ public class DashboardView {
     tableColumn.setCellValueFactory(
         cell -> new javafx.beans.property.ReadOnlyObjectWrapper<>(value.apply(cell.getValue())));
     return tableColumn;
+  }
+
+  private static <T> TableColumn<HeatAnalysisResult, T> numeric(
+      TableColumn<HeatAnalysisResult, T> tableColumn) {
+    tableColumn.getStyleClass().add("numeric");
+    tableColumn.setCellFactory(
+        ignored -> {
+          TableCell<HeatAnalysisResult, T> cell =
+              new TableCell<>() {
+                @Override
+                protected void updateItem(T item, boolean empty) {
+                  super.updateItem(item, empty);
+                  setText(empty || item == null ? null : item.toString());
+                }
+              };
+          cell.getStyleClass().add("numeric");
+          return cell;
+        });
+    return tableColumn;
+  }
+
+  private static final class ZoneBadgeCell extends TableCell<HeatAnalysisResult, Object> {
+    private final Label badge = Theme.style(new Label(), "zone-badge");
+
+    @Override
+    protected void updateItem(Object item, boolean empty) {
+      super.updateItem(item, empty);
+      setText(null);
+      if (empty || item == null) {
+        setGraphic(null);
+        return;
+      }
+      String zone = item.toString();
+      badge.setText(zone);
+      badge.getStyleClass().setAll("label", "zone-badge", Theme.zoneStyleClass(zone));
+      setGraphic(badge);
+    }
   }
 
   private void load(boolean reportActivity) {

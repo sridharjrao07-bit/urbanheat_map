@@ -17,7 +17,7 @@ public class ReportHistoryPane extends VBox {
   private static final DateTimeFormatter GENERATED_FORMAT =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z").withZone(ZoneId.of("Asia/Kolkata"));
   private final ListView<ReportDAO.ReportRecord> list = new ListView<>();
-  private final Label status = new Label();
+  private final Label status = Theme.style(new Label(), "muted");
 
   public ReportHistoryPane() {
     Button reload = new Button("Reload report history");
@@ -49,6 +49,9 @@ public class ReportHistoryPane extends VBox {
                 }
               }
             });
+    setSpacing(10);
+    list.setPlaceholder(Theme.style(new Label("No saved reports yet."), "muted"));
+    VBox.setVgrow(list, javafx.scene.layout.Priority.ALWAYS);
     getChildren().addAll(reload, status, list);
     load();
   }

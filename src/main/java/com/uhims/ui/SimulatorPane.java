@@ -11,17 +11,23 @@ import javafx.scene.layout.VBox;
 
 public class SimulatorPane extends VBox {
   public SimulatorPane(HeatAnalysisResult result) {
-    setSpacing(10);
+    setSpacing(14);
     if (result == null || result.uhi() == null) {
-      getChildren().add(new Label("A selected site with an available UHI baseline is required."));
+      getChildren()
+          .add(
+              Theme.style(
+                  new Label("A selected site with an available UHI baseline is required."),
+                  "muted"));
       return;
     }
     var location = result.location();
-    getChildren().add(new Label("Scenario for: " + location.name()));
+    getChildren()
+        .add(Theme.style(new Label("Scenario for: " + location.name()), "section-title"));
     Label description =
         new Label(
             "Scenario only: observed UHI remains fixed. Pavement and built-up sliders reduce score factors, not mapped land area. New vegetation uses remaining open land/water; no values are saved.");
     description.setWrapText(true);
+    description.getStyleClass().add("muted");
     getChildren().add(description);
 
     Slider vegetation =
@@ -32,7 +38,9 @@ public class SimulatorPane extends VBox {
     Slider pavement = new Slider(0, 100, 0);
     Slider builtMitigation = new Slider(0, 100, 0);
     Slider traffic = new Slider(0, 100, location.traffic());
-    Label values = new Label();
+    Label values = Theme.style(new Label(), "result-readout");
+    values.setMaxWidth(Double.MAX_VALUE);
+    values.setWrapText(true);
     getChildren()
         .addAll(
             slider("Vegetation % (uses open land budget)", vegetation),
@@ -68,12 +76,16 @@ public class SimulatorPane extends VBox {
   }
 
   private HBox slider(String name, Slider slider) {
-    Label readout = new Label();
-    readout.setMinWidth(48);
+    Label readout = Theme.style(new Label(), "slider-readout");
+    readout.setMinWidth(52);
     Runnable update = () -> readout.setText(String.format(Locale.ROOT, "%.1f", slider.getValue()));
     slider.valueProperty().addListener((observable, before, after) -> update.run());
     update.run();
-    HBox row = new HBox(10, new Label(name), slider, readout);
+    Label nameLabel = new Label(name);
+    nameLabel.setMinWidth(300);
+    nameLabel.setLabelFor(slider);
+    HBox row = new HBox(12, nameLabel, slider, readout);
+    row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
     HBox.setHgrow(slider, Priority.ALWAYS);
     return row;
   }

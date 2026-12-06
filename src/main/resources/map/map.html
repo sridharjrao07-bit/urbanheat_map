@@ -6,24 +6,76 @@
     <title>Discrete monitored sites</title>
     <link rel="stylesheet" href="leaflet/leaflet.css">
     <style>
-      html, body, #map { height: 100%; margin: 0; font: 14px system-ui; }
-      #fallback { display: none; padding: 1rem; overflow: auto; height: 100%; box-sizing: border-box; }
-      #showPoints, #showMap { position: absolute; z-index: 1000; top: 10px; right: 10px; background: #fff; border: 1px solid #777; border-radius: 4px; padding: 7px 10px; cursor: pointer; }
-      #showMap { display: none; position: sticky; float: right; top: 0; }
-      .legend { background: white; padding: 8px; line-height: 1.7; box-shadow: 0 1px 5px #777; }
+      :root {
+        --primary: #0b5563;
+        --accent: #d9480f;
+        --ink: #16202b;
+        --muted: rgba(22, 32, 43, .62);
+        --line: rgba(22, 32, 43, .12);
+        --paper: #f3f5f7;
+        --surface: #ffffff;
+      }
+      * { box-sizing: border-box; }
+      html, body, #map { height: 100%; margin: 0; }
+      body { font: 14px/1.5 "Segoe UI", Inter, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--paper); }
+      .leaflet-container { font: inherit; background: var(--paper); }
+      .control-btn {
+        position: absolute; z-index: 1000; top: 12px; right: 12px;
+        display: inline-flex; align-items: center; gap: 8px;
+        background: var(--surface); color: var(--ink);
+        border: 1px solid var(--line); border-radius: 8px;
+        padding: 8px 12px; font: inherit; font-size: 13px; font-weight: 600;
+        box-shadow: 0 2px 10px rgba(22, 32, 43, .10); cursor: pointer;
+      }
+      .control-btn:hover { border-color: rgba(22, 32, 43, .28); }
+      .control-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+      #showMap { display: none; position: static; box-shadow: none; }
+      .legend {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+        padding: 12px 14px; min-width: 190px; box-shadow: 0 4px 16px rgba(22, 32, 43, .12);
+      }
+      .legend-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin: 0 0 2px; }
+      .legend-note { font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+      .legend-scale { height: 4px; border-radius: 2px; margin: 0 0 10px; }
+      .legend-row { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.9; }
+      .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 0 0 3px var(--line); }
+      .leaflet-popup-content-wrapper { border-radius: 10px; box-shadow: 0 8px 28px rgba(22, 32, 43, .18); }
+      .leaflet-popup-content { margin: 14px 16px; min-width: 240px; max-width: 320px; }
+      .popup-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+      .popup-name { font-size: 15px; font-weight: 700; margin: 0; }
+      .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; white-space: nowrap; }
+      .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+      .metric { background: var(--paper); border-radius: 6px; padding: 6px 8px; }
+      .metric-label { display: block; font-size: 11px; color: var(--muted); }
+      .metric-value { display: block; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .popup-detail { font-size: 12.5px; color: var(--muted); margin: 0 0 6px; }
+      .popup-recs { margin: 8px 0 0; padding: 8px 0 0 16px; border-top: 1px solid var(--line); font-size: 12.5px; }
+      .popup-recs li { margin-bottom: 4px; }
+      #fallback { display: none; padding: 20px; overflow: auto; height: 100%; }
+      .fallback-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+      .fallback-head h3 { margin: 0 0 4px; font-size: 18px; }
+      #fallbackReason { margin: 0; color: var(--muted); }
+      .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
       table { border-collapse: collapse; width: 100%; }
-      th, td { padding: 7px; border: 1px solid #ddd; text-align: left; }
-      tr:nth-child(even) { background: #f5f7fa; }
+      th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid rgba(22, 32, 43, .06); }
+      th { background: #f8fafb; font-size: 12px; font-weight: 700; color: var(--muted); }
+      td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+      tr:last-child td { border-bottom: 0; }
+      tbody tr:hover { background: #f6f8fa; }
     </style>
   </head>
   <body>
     <div id="map"></div>
-    <button id="showPoints" type="button" onclick="showPointFallback()">Show point readings</button>
+    <button id="showPoints" class="control-btn" type="button" onclick="showPointFallback()">Show point readings</button>
     <div id="fallback">
-      <button id="showMap" type="button" onclick="showMapView()">Return to map</button>
-      <h3>Monitored point readings</h3>
-      <p id="fallbackReason">Map tiles unavailable; showing monitored point data.</p>
-      <table id="points"></table>
+      <div class="fallback-head">
+        <div>
+          <h3>Monitored point readings</h3>
+          <p id="fallbackReason">Map tiles unavailable; showing monitored point data.</p>
+        </div>
+        <button id="showMap" class="control-btn" type="button" onclick="showMapView()">Return to map</button>
+      </div>
+      <div class="table-wrap"><table id="points"></table></div>
     </div>
     <script>window.L_DISABLE_3D = true;</script>
     <script src="leaflet/leaflet.js"></script>
@@ -72,63 +124,114 @@
 
       const markers = L.featureGroup().addTo(map);
       const colors = {
-        'Low': '#2ecc71', 'Moderate': '#f1c40f', 'High': '#e67e22',
-        'Very High': '#e74c3c', 'Reference (baseline)': '#2675db'
+        'Low': '#3a9d5d', 'Moderate': '#e0a800', 'High': '#e8590c',
+        'Very High': '#c92a2a', 'Reference (baseline)': '#1c7ed6'
       };
       const sizes = {'Low': 6, 'Moderate': 8, 'High': 10, 'Very High': 12, 'Reference (baseline)': 8};
       const legend = L.control({position: 'bottomright'});
       legend.onAdd = () => {
         const div = L.DomUtil.create('div', 'legend');
-        div.textContent = 'Illustrative project thresholds';
+        L.DomEvent.disableClickPropagation(div);
+        const title = L.DomUtil.create('p', 'legend-title', div);
+        title.textContent = 'Heat zone';
+        const note = L.DomUtil.create('p', 'legend-note', div);
+        note.textContent = 'Illustrative project thresholds';
+        const scale = L.DomUtil.create('div', 'legend-scale', div);
+        scale.style.background = 'linear-gradient(to right,' +
+          ['Reference (baseline)', 'Low', 'Moderate', 'High', 'Very High'].map(zone => colors[zone]).join(',') + ')';
         for (const [zone, color] of Object.entries(colors)) {
-          const row = document.createElement('div');
-          row.style.color = color;
-          row.textContent = '● ' + (zone === 'Reference (baseline)' ? 'Reference baseline' : zone);
-          div.appendChild(row);
+          const row = L.DomUtil.create('div', 'legend-row', div);
+          const swatch = L.DomUtil.create('span', 'swatch', row);
+          swatch.style.background = color;
+          swatch.setAttribute('aria-hidden', 'true');
+          const label = document.createElement('span');
+          label.textContent = zone === 'Reference (baseline)' ? 'Reference baseline' : zone;
+          row.appendChild(label);
         }
         return div;
       };
       legend.addTo(map);
 
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+      }
+
+      function buildPopup(point, temp, uhi, priority) {
+        const content = el('div');
+        const head = el('div', 'popup-head');
+        head.appendChild(el('p', 'popup-name', point.name));
+        const zoneLabel = point.reference ? 'Reference baseline' : point.zone;
+        if (zoneLabel) {
+          const badge = el('span', 'badge', zoneLabel);
+          badge.style.background = colors[point.reference ? 'Reference (baseline)' : point.zone] || '#5b6573';
+          if (point.zone === 'Moderate' && !point.reference) badge.style.color = '#16202b';
+          head.appendChild(badge);
+        }
+        content.appendChild(head);
+
+        const metrics = el('div', 'metrics');
+        for (const [label, value] of [['Temp °C', temp], ['UHI °C', uhi], ['Priority', priority]]) {
+          const metric = el('div', 'metric');
+          metric.append(el('span', 'metric-label', label), el('span', 'metric-value', String(value)));
+          metrics.appendChild(metric);
+        }
+        content.appendChild(metrics);
+
+        content.appendChild(el('p', 'popup-detail',
+          `Land use: vegetation ${point.vegetation}%, built-up ${point.built}%, road ${point.road}%; traffic index ${point.traffic}`));
+        content.appendChild(el('p', 'popup-detail',
+          `Nearest monitored green reference site: ${point.nearest || 'Unavailable'} (straight-line distance, not walking distance or measured cooling reach)`));
+
+        const recommendations = point.recommendations || [];
+        if (recommendations.length) {
+          const list = el('ul', 'popup-recs');
+          for (const recommendation of recommendations) list.appendChild(el('li', null, recommendation));
+          content.appendChild(list);
+        }
+        return content;
+      }
+
       function setHeatPoints(points) {
         markers.clearLayers();
         const table = document.getElementById('points');
         table.replaceChildren();
+        const thead = document.createElement('thead');
         const heading = document.createElement('tr');
-        for (const title of ['Site', 'Temperature °C', 'UHI °C', 'Priority']) {
+        for (const [index, title] of ['Site', 'Temperature °C', 'UHI °C', 'Priority'].entries()) {
           const cell = document.createElement('th');
+          cell.scope = 'col';
+          if (index > 0) cell.className = 'num';
           cell.textContent = title;
           heading.appendChild(cell);
         }
-        table.appendChild(heading);
+        thead.appendChild(heading);
+        const tbody = document.createElement('tbody');
+        table.append(thead, tbody);
         for (const point of points) {
           const temp = point.temp === null ? 'Unavailable' : point.temp.toFixed(1);
           const uhi = point.uhi === null ? 'Unavailable' : point.uhi.toFixed(1);
           const priority = point.priority === null ? 'Unavailable' : point.priority;
           if (point.temp !== null) {
-            const content = document.createElement('div');
-            const lines = [
-              point.name + ' | ' + temp + ' °C | UHI ' + uhi + ' °C | Priority ' + priority,
-              `Land use: vegetation ${point.vegetation}%, built-up ${point.built}%, road ${point.road}%; traffic index ${point.traffic}`,
-              `Nearest monitored green reference site: ${point.nearest || 'Unavailable'} (straight-line distance, not walking distance or measured cooling reach)`,
-              ...(point.recommendations || [])
-            ];
-            content.textContent = lines.join('\n');
-            content.style.whiteSpace = 'pre-line';
+            const content = buildPopup(point, temp, uhi, priority);
             L.circleMarker([point.lat, point.lon], {
               radius: sizes[point.zone] || 6,
               color: colors[point.zone] || '#777',
-              fillColor: point.reference ? '#2675db' : colors[point.zone] || '#777',
-              fillOpacity: .8
+              weight: 2,
+              fillColor: point.reference ? colors['Reference (baseline)'] : colors[point.zone] || '#777',
+              fillOpacity: .78
             }).bindPopup(content).addTo(markers);
           }
           const row = document.createElement('tr');
-          for (const value of [point.name, temp, uhi, priority]) {
+          for (const [index, value] of [point.name, temp, uhi, priority].entries()) {
             const cell = document.createElement('td');
+            if (index > 0) cell.className = 'num';
             cell.textContent = value;
             row.appendChild(cell);
           }
-          table.appendChild(row);
+          tbody.appendChild(row);
         }
         if (markers.getLayers().length) map.fitBounds(markers.getBounds().pad(.2));
       }
@@ -137,11 +240,12 @@
         document.getElementById('map').style.display = 'none';
         document.getElementById('showPoints').style.display = 'none';
         document.getElementById('fallback').style.display = 'block';
+        document.getElementById('showMap').style.display = 'inline-flex';
       }
       function showMapView() {
         document.getElementById('fallback').style.display = 'none';
         document.getElementById('map').style.display = 'block';
-        document.getElementById('showPoints').style.display = 'block';
+        document.getElementById('showPoints').style.display = 'inline-flex';
         setTimeout(() => map.invalidateSize(true), 180);
       }
 
