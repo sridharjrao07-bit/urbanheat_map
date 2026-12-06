@@ -1,0 +1,10 @@
+{
+  "dataset_type": "synthetic_smoke_test",
+  "scenario": "Additive NDVI +0.10, clipped to [-1,1]; built_intensity recomputed as NDBI - NDVI",
+  "mean_predicted_delta_C": -0.553168535232544,
+  "median_predicted_delta_C": -0.5339174270629883,
+  "mean_negative_sensitivity_C": 0.5538831949234009,
+  "fraction_pixels_with_negative_sensitivity": 0.5088803088803089,
+  "interpretation": "Model sensitivity, not cooling forecast; NDBI and albedo remain observed, so this is not a physical land-cover conversion. Off-support RF outputs are not interpreted.",
+  "disclaimer": "Model sensitivity, not cooling forecast."
+}

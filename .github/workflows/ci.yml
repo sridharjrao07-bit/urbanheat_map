@@ -6,7 +6,24 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
+  python-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: analysis/requirements.txt
+      - name: Install analysis dependencies
+        run: python -m pip install -r analysis/requirements.txt
+      - name: Test spatial blocks and nodata aggregation
+        run: python -m unittest discover -s analysis/tests -t . -v
+
   test:
     runs-on: ubuntu-latest
     services:
@@ -24,9 +41,15 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      SUPABASE_DB_URL: jdbc:postgresql://localhost:5432/uhims_upgrade?sslmode=disable
-      SUPABASE_DB_USER: uhims
-      SUPABASE_DB_PASSWORD: uhims
+      UHIMS_DB_URL: jdbc:postgresql://localhost:5432/uhims_upgrade?sslmode=disable
+      UHIMS_DB_USER: uhims_app_test
+      UHIMS_DB_PASSWORD: uhims
+      UHIMS_DB_OWNER_URL: jdbc:postgresql://localhost:5432/uhims_upgrade?sslmode=disable
+      UHIMS_DB_OWNER_USER: uhims
+      UHIMS_DB_OWNER_PASSWORD: uhims
+      UHIMS_TEST_CLEANUP_DB_URL: jdbc:postgresql://localhost:5432/uhims_upgrade?sslmode=disable
+      UHIMS_TEST_CLEANUP_DB_USER: uhims
+      UHIMS_TEST_CLEANUP_DB_PASSWORD: uhims
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v6
@@ -49,8 +72,8 @@ jobs:
           mvn -B flyway:migrate -Dflyway.url=jdbc:postgresql://localhost:5432/uhims_upgrade -Dflyway.user=uhims -Dflyway.password=uhims -Dflyway.placeholders.desktopRole=uhims_app_test
           for database in uhims_fresh uhims_upgrade; do
             PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -v ON_ERROR_STOP=1 -f seed.sql
-            PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -v ON_ERROR_STOP=1 -c "INSERT INTO public.users(username,password_hash,role) VALUES ('ci-admin','test-only-hash','admin') ON CONFLICT (username) DO NOTHING; GRANT USAGE ON SCHEMA public, extensions TO uhims_app_test; GRANT SELECT ON public.users TO uhims_app_test; GRANT SELECT, INSERT, UPDATE ON public.locations TO uhims_app_test; GRANT SELECT, INSERT, DELETE ON public.temperature_readings TO uhims_app_test; GRANT SELECT, INSERT ON public.analysis_reports TO uhims_app_test; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO uhims_app_test; GRANT USAGE ON SCHEMA public TO uhims_denied_test; GRANT SELECT ON public.locations TO uhims_denied_test"
-            migration_count=$(PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -tAc "SELECT count(*) FROM public.flyway_schema_history WHERE success AND version = '9'")
+            PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -v ON_ERROR_STOP=1 -c "INSERT INTO public.users(username,password_hash,role) VALUES ('ci-admin','test-only-hash','admin') ON CONFLICT (username) DO NOTHING; GRANT USAGE ON SCHEMA public, extensions TO uhims_app_test; GRANT SELECT ON public.users TO uhims_app_test; GRANT SELECT, INSERT, UPDATE ON public.locations TO uhims_app_test; GRANT SELECT, INSERT ON public.temperature_readings TO uhims_app_test; GRANT SELECT, INSERT ON public.analysis_reports TO uhims_app_test; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO uhims_app_test; GRANT USAGE ON SCHEMA public TO uhims_denied_test; GRANT SELECT ON public.locations TO uhims_denied_test"
+            migration_count=$(PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -tAc "SELECT count(*) FROM public.flyway_schema_history WHERE success AND version = '10'")
             test "$migration_count" = "1"
           done
       - name: Verify table-scoped RLS policies
@@ -85,7 +108,7 @@ jobs:
           ROLLBACK;
           SQL
       - name: Check formatting, run tests, and generate coverage
-        run: mvn -B spotless:check verify -Duhims.supabase.integration=true -Duhims.integration.write=true
+        run: mvn -B spotless:check verify -Duhims.supabase.integration=true -Duhims.integration.write=true -Duhims.local.postgis.integration=true
       - name: Upload JaCoCo report
         if: always()
         uses: actions/upload-artifact@v7

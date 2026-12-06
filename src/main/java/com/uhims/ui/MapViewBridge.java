@@ -20,12 +20,14 @@ public class MapViewBridge {
   private static final Logger LOGGER = Logger.getLogger(MapViewBridge.class.getName());
   private final WebView view;
   private final Consumer<String> status;
+  private final ReadingDAO readingDAO;
   private volatile String pending;
   private volatile boolean ready;
 
-  public MapViewBridge(WebView view, Consumer<String> status) {
+  public MapViewBridge(WebView view, Consumer<String> status, ReadingDAO readingDAO) {
     this.view = view;
     this.status = status;
+    this.readingDAO = readingDAO;
     var worker = view.getEngine().getLoadWorker();
     ready = worker.getState() == javafx.concurrent.Worker.State.SUCCEEDED;
     worker
@@ -48,7 +50,7 @@ public class MapViewBridge {
             Map<Long, LocationDAO.ReferenceDistance> nearest = Map.of();
             String warning = null;
             try {
-              nearest = new ReadingDAO().nearestReferences();
+              nearest = readingDAO.nearestReferences();
             } catch (java.sql.SQLException exception) {
               LOGGER.log(Level.WARNING, "Unable to calculate nearest reference sites", exception);
               warning = "Nearest-reference details are temporarily unavailable.";

@@ -4,7 +4,7 @@ Procedures for running, configuring, and checking Bengaluru Urban Heat Monitor. 
 
 ## Local PostGIS
 
-Install Docker Desktop with its Linux container engine enabled. Copy `.env.example` to `.env`, replace the owner and app password placeholders, and set `SUPABASE_DB_PASSWORD` to the same value as `UHIMS_APP_DB_PASSWORD`:
+Install Docker Desktop with its Linux container engine enabled. Copy `.env.example` to `.env`, replace the owner and app password placeholders, and keep `UHIMS_DB_PASSWORD` equal to `UHIMS_APP_DB_PASSWORD`. Keep the owner credentials separate:
 
 ```powershell
 Copy-Item .env.example .env
@@ -12,9 +12,9 @@ docker compose up -d
 docker compose ps
 ```
 
-Compose starts PostGIS, creates the `uhims_app` database role, applies Flyway versions V1–V9, then loads `seed.sql`. Those ten sites and example readings are illustrative, not measured field observations. Confirm `database`, `migrate`, and `seed` completed successfully with `docker compose ps` and `docker compose logs migrate seed`.
+Compose starts PostGIS, creates the `uhims_app` database role, applies Flyway versions V1–V10, then loads `seed.sql`. Those ten sites and example readings are illustrative, not measured field observations. Confirm `database`, `migrate`, and `seed` completed successfully with `docker compose ps` and `docker compose logs migrate seed`.
 
-Create the initial application admin from an interactive terminal:
+Create the initial application admin from an interactive terminal. This command uses owner-only `UHIMS_DB_OWNER_URL`, `UHIMS_DB_OWNER_USER`, and `UHIMS_DB_OWNER_PASSWORD`; do not run it with the restricted app role:
 
 ```powershell
 mvn -B javafx:run "-Djavafx.args=--create-admin"
@@ -26,7 +26,7 @@ To stop containers without removing the local database volume, run `docker compo
 
 ## Supabase PostgreSQL
 
-Use the Supabase Session Pooler connection string on port 5432. Do not use the transaction pooler. Keep credentials out of Git. Configure `SUPABASE_DB_URL`, `SUPABASE_DB_USER`, and `SUPABASE_DB_PASSWORD` through the process environment, the ignored project-root `.env`, or an untracked `src/main/resources/config.properties`. Remote URLs must use `sslmode=require`; precedence is process environment, `.env`, then `config.properties`.
+Use the Supabase Session Pooler connection string on port 5432. Do not use the transaction pooler. Keep credentials out of Git. Configure `UHIMS_DB_URL`, `UHIMS_DB_USER`, and `UHIMS_DB_PASSWORD` through the process environment, the ignored project-root `.env`, or an external `config.properties` selected with `UHIMS_CONFIG_FILE`. Legacy `SUPABASE_DB_URL`, `SUPABASE_DB_USER`, and `SUPABASE_DB_PASSWORD` names remain supported as fallbacks. Configuration is read from the process environment, `.env`, then the external properties file; it is never loaded from the application classpath or packaged JAR. Remote URLs must use `sslmode=require`.
 
 Create a dedicated desktop role in the SQL Editor using a unique password. Run migrations with a separate owner/migration role:
 
@@ -42,7 +42,7 @@ mvn -B flyway:migrate `
   -Dflyway.placeholders.desktopRole=uhims_app
 ```
 
-Flyway applies versions in `src/main/resources/db/migration`. V1 installs PostGIS and creates the baseline schema. V4 adds integrity checks and enables row-level security. V7 adds permanent location archival and immutable audit records. V8 creates role-specific row-level policies, and V9 grants the corresponding limited SQL privileges. These migrations do not create Data API policies. Never use the public anon key as the JDBC database role.
+Flyway applies versions in `src/main/resources/db/migration`. V1 installs PostGIS and creates the baseline schema. V4 adds integrity checks and enables row-level security. V7 adds permanent location archival and immutable audit records. V8 creates role-specific row-level policies, V9 grants limited SQL privileges, and V10 validates existing integrity constraints and removes app-role permission to create users. Admin creation therefore requires owner credentials. These migrations do not create Data API policies. Never use the public anon key as the JDBC database role.
 
 ### Adopting a database migrated manually
 
@@ -88,7 +88,7 @@ Run formatting, Checkstyle, the unit suite, and create the JaCoCo report at `tar
 mvn -B spotless:check verify
 ```
 
-The GitHub Actions workflow creates an empty PostGIS database, migrates it through V1–V9, and separately migrates an upgrade database through V6 before applying the remaining versions. It also exercises table-scoped RLS and DAO integration checks.
+The GitHub Actions workflow creates an empty PostGIS database, migrates it through V1–V10, and separately migrates an upgrade database through V6 before applying the remaining versions. It also exercises table-scoped RLS and DAO integration checks.
 
 For a local read-only database smoke test after migrations and seed data are loaded:
 

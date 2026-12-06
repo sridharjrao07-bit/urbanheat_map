@@ -1,6 +1,7 @@
 package com.uhims.dao;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,6 +11,7 @@ import com.uhims.config.DatabaseConnection;
 import com.uhims.model.TemperatureReading;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.Instant;
@@ -23,7 +25,9 @@ class SupabaseIntegrationTest {
         Boolean.getBoolean("uhims.supabase.integration"),
         "Set -Duhims.supabase.integration=true to run against a configured Supabase project");
     assumeTrue(
-        Files.isRegularFile(Path.of(".env")) || System.getenv("SUPABASE_DB_URL") != null,
+        Files.isRegularFile(Path.of(".env"))
+            || System.getenv("UHIMS_DB_URL") != null
+            || System.getenv("SUPABASE_DB_URL") != null,
         "No local Supabase configuration is present");
     try (var c = DatabaseConnection.open()) {
       assertTrue(
@@ -63,7 +67,7 @@ class SupabaseIntegrationTest {
       assertEquals(1, dao.add(reading));
       assertEquals(0, dao.add(reading));
     } finally {
-      try (var connection = DatabaseConnection.open();
+      try (var connection = cleanupConnection();
           var statement =
               connection.prepareStatement(
                   "DELETE FROM public.temperature_readings WHERE location_id=? AND recorded_at=?")) {
@@ -72,6 +76,17 @@ class SupabaseIntegrationTest {
         statement.executeUpdate();
       }
     }
+  }
+
+  private java.sql.Connection cleanupConnection() throws Exception {
+    String url = System.getenv("UHIMS_TEST_CLEANUP_DB_URL");
+    String user = System.getenv("UHIMS_TEST_CLEANUP_DB_USER");
+    String password = System.getenv("UHIMS_TEST_CLEANUP_DB_PASSWORD");
+    if (url == null || user == null || password == null) {
+      throw new IllegalStateException(
+          "Write integration tests require separate UHIMS_TEST_CLEANUP_DB_* owner credentials.");
+    }
+    return DriverManager.getConnection(url, user, password);
   }
 
   @Test
@@ -88,6 +103,19 @@ class SupabaseIntegrationTest {
                   + "WHERE n.nspname='public' AND c.relname IN "
                   + "('users','locations','temperature_readings','analysis_reports') "
                   + "AND c.relrowsecurity"));
+      assertEquals(
+          2,
+          count(
+              connection,
+              "SELECT count(*) FROM pg_constraint WHERE convalidated AND conname IN "
+                  + "('temperature_readings_plausible_c','locations_reference_area_type')"));
+      try (var statement =
+              connection.prepareStatement(
+                  "SELECT has_table_privilege(current_user,'public.users','INSERT')");
+          var result = statement.executeQuery()) {
+        assertTrue(result.next());
+        assertFalse(result.getBoolean(1), "The desktop app role must not insert users");
+      }
       var location =
           new LocationDAO()
               .all().stream().filter(value -> value.reference()).findFirst().orElseThrow();

@@ -14,7 +14,8 @@ class LocationDAOLocalPostgisIntegrationTest {
     assumeTrue(
         Boolean.getBoolean("uhims.local.postgis.integration"),
         "Run only with -Duhims.local.postgis.integration=true against local PostGIS");
-    String databaseUrl = System.getenv("SUPABASE_DB_URL");
+    String databaseUrl = System.getenv("UHIMS_DB_URL");
+    if (databaseUrl == null) databaseUrl = System.getenv("SUPABASE_DB_URL");
     assumeTrue(
         databaseUrl != null
             && (databaseUrl.contains("localhost") || databaseUrl.contains("127.0.0.1")),

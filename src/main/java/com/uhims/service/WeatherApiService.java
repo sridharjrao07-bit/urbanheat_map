@@ -18,9 +18,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 public class WeatherApiService {
+  private static final Logger LOGGER = Logger.getLogger(WeatherApiService.class.getName());
+
   public record Result(
       Location location, TemperatureReading reading, String error, String modelGridCell) {
     public Result(Location location, TemperatureReading reading, String error) {
@@ -74,10 +78,16 @@ public class WeatherApiService {
               + longitudes
               + "&current=temperature_2m&timezone=UTC";
       HttpRequest request =
-          HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).GET().build();
-      HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+          HttpRequest.newBuilder(URI.create(url))
+              .timeout(Duration.ofSeconds(20))
+              .header(
+                  "User-Agent",
+                  "urbanheat_map/1.0 (+https://github.com/sridharjrao07-bit/urbanheat_map)")
+              .GET()
+              .build();
+      HttpResponse<String> response = sendWithRetry(request);
       if (response.statusCode() != 200)
-        throw new IllegalStateException("HTTP " + response.statusCode());
+        throw new IllegalStateException("Weather API HTTP " + response.statusCode());
       JsonElement body = JsonParser.parseString(response.body());
       List<JsonObject> responses = new ArrayList<>();
       if (body.isJsonArray())
@@ -92,13 +102,36 @@ public class WeatherApiService {
         results.add(parseResult(locations.get(responseIndex), responses.get(responseIndex)));
       return List.copyOf(results);
     } catch (java.io.IOException | InterruptedException | RuntimeException exception) {
-      String reason =
-          exception instanceof InterruptedException
-              ? "Request interrupted"
-              : "Weather service unavailable";
+      String message = exception.getMessage();
+      String reason = message == null || message.isBlank() ? "Weather API request failed" : message;
+      LOGGER.log(Level.WARNING, "Weather API batch request failed: " + reason, exception);
       if (exception instanceof InterruptedException) Thread.currentThread().interrupt();
       return locations.stream().map(location -> new Result(location, null, reason)).toList();
     }
+  }
+
+  private HttpResponse<String> sendWithRetry(HttpRequest request)
+      throws java.io.IOException, InterruptedException {
+    java.io.IOException lastIoException = null;
+    for (int attempt = 0; attempt < 3; attempt++) {
+      try {
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 429 || response.statusCode() >= 500) {
+          if (attempt < 2) {
+            Thread.sleep(250L << attempt);
+            continue;
+          }
+        }
+        return response;
+      } catch (java.io.IOException exception) {
+        lastIoException = exception;
+        if (attempt == 2) throw exception;
+        Thread.sleep(250L << attempt);
+      }
+    }
+    throw lastIoException == null
+        ? new java.io.IOException("Weather API retry limit reached")
+        : lastIoException;
   }
 
   private Result parseResult(Location location, JsonObject response) {

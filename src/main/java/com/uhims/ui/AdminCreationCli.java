@@ -22,7 +22,8 @@ final class AdminCreationCli {
       String username = console.readLine("Administrator username: ");
       password = console.readPassword("New administrator password (12+ characters): ");
       confirmation = console.readPassword("Confirm password: ");
-      new AdminProvisioner(new UserDAO()).create(username, password, confirmation);
+      new AdminProvisioner(new UserDAO(DatabaseConnection::openOwner))
+          .create(username, password, confirmation);
       console.printf("Administrator account created for %s.%n", username.strip());
       return 0;
     } catch (Exception exception) {

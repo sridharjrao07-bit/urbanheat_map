@@ -45,6 +45,7 @@ public class DashboardView {
   private static final Logger LOGGER = Logger.getLogger(DashboardView.class.getName());
   private final Stage stage;
   private final User currentUser;
+  private final ReadingDAO readingDAO;
   private final Label status = new Label("Loading readings…");
   private final Label activity = new Label();
   private List<HeatCalculatorService.Site> sites = List.of();
@@ -64,8 +65,9 @@ public class DashboardView {
   public DashboardView(Stage stage, User currentUser) {
     this.stage = stage;
     this.currentUser = currentUser;
+    this.readingDAO = new ReadingDAO();
     status.setWrapText(true);
-    mapBridge = new MapViewBridge(web, status::setText);
+    mapBridge = new MapViewBridge(web, status::setText, readingDAO);
   }
 
   public void show() {
@@ -195,7 +197,7 @@ public class DashboardView {
     UiExecutor.execute(
         () -> {
           try {
-            ReadingDAO dao = new ReadingDAO();
+            ReadingDAO dao = readingDAO;
             LocalDate latest = dao.latestDate();
             LocalDate selectedDate = initializeDate && latest != null ? latest : requestedDate;
             List<HeatCalculatorService.Site> loadedSites = dao.allSites(selectedDate);
@@ -356,7 +358,7 @@ public class DashboardView {
             fetched.stream()
                 .filter(result -> result.reading() == null)
                 .forEach(result -> failures.add(result.location().name() + ": " + result.error()));
-            int successes = new ReadingDAO().addAll(readings);
+            int successes = readingDAO.addAll(readings);
             int count = successes;
             List<String> gridWarnings = WeatherApiService.sharedGridWarnings(fetched);
             var latestReading =
