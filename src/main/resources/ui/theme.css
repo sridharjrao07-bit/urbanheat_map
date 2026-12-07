@@ -43,7 +43,6 @@
 }
 
 .label { -fx-text-fill: -uh-ink; }
-.text { -fx-fill: -uh-ink; }
 
 /* ---------- Type hierarchy ---------- */
 .eyebrow {

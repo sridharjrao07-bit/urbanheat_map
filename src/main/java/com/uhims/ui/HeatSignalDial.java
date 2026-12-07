@@ -41,7 +41,7 @@ final class HeatSignalDial extends Canvas {
     graphics.clearRect(0, 0, DIAMETER, DIAMETER);
     graphics.setLineWidth(6);
     graphics.setLineCap(StrokeLineCap.ROUND);
-    graphics.setStroke(Color.rgb(232, 238, 241, 0.13));
+    graphics.setStroke(Color.rgb(28, 53, 47, 0.14));
     graphics.strokeArc(7, 7, 54, 54, ARC_START, ARC_SWEEP, ArcType.OPEN);
 
     if (meanUhi != null) {
@@ -49,7 +49,7 @@ final class HeatSignalDial extends Canvas {
       graphics.strokeArc(7, 7, 54, 54, ARC_START, ARC_SWEEP * progressFor(meanUhi), ArcType.OPEN);
     }
 
-    graphics.setFill(Color.rgb(232, 238, 241, 0.72));
+    graphics.setFill(Color.rgb(28, 53, 47, 0.72));
     graphics.setFont(Font.font("Segoe UI", FontWeight.BOLD, 9));
     graphics.setTextAlign(TextAlignment.CENTER);
     graphics.fillText("UHI", DIAMETER / 2, DIAMETER / 2 + 3);
