@@ -252,8 +252,7 @@ public class DashboardView {
     Label title = Theme.style(new Label("MEAN SITE UHI"), "metric-label");
     Theme.style(meanUhiValue, "metric-value");
     Label detail =
-        Theme.style(
-            new Label("vs matched green baseline · dial caps at 10 °C"), "metric-caption");
+        Theme.style(new Label("vs matched green baseline · dial caps at 10 °C"), "metric-caption");
     detail.setWrapText(true);
     VBox readout = new VBox(8, meanUhiValue, detail);
     HBox.setHgrow(readout, Priority.ALWAYS);

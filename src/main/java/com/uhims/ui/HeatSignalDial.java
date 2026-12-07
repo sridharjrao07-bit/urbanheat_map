@@ -20,7 +20,7 @@ final class HeatSignalDial extends Canvas {
 
   HeatSignalDial() {
     super(DIAMETER, DIAMETER);
-    setAccessibleRole(AccessibleRole.CANVAS);
+    setAccessibleRole(AccessibleRole.IMAGE_VIEW);
     setValue(null);
   }
 
@@ -46,8 +46,7 @@ final class HeatSignalDial extends Canvas {
 
     if (meanUhi != null) {
       graphics.setStroke(signalColor(meanUhi));
-      graphics.strokeArc(
-          7, 7, 54, 54, ARC_START, ARC_SWEEP * progressFor(meanUhi), ArcType.OPEN);
+      graphics.strokeArc(7, 7, 54, 54, ARC_START, ARC_SWEEP * progressFor(meanUhi), ArcType.OPEN);
     }
 
     graphics.setFill(Color.rgb(232, 238, 241, 0.72));

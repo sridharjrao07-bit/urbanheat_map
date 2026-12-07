@@ -175,6 +175,15 @@ Current task: T18 — JaCoCo, Dependabot, CodeQL, and badges (DONE)
 - Fixed the CI fixture grant to let the disposable integration role delete the row created by its cleanup test. This was discovered by running the integration tests locally.
 - Docker Compose services remain available locally; use `docker compose --env-file .env.example ps` to inspect them. Verification databases and test roles are isolated and can be removed manually when no longer needed.
 
+## Iteration 20 — Dashboard refresh, auth lockout, and heat signal dial verification
+
+- Status: DONE.
+- Fixed `src/main/java/com/uhims/ui/HeatSignalDial.java` to use `AccessibleRole.IMAGE_VIEW` instead of `AccessibleRole.CANVAS` (which is unavailable in JavaFX 21.0.5 and failed compilation on `27fad1f`), and applied `spotless:apply` formatting to `DashboardView.java` and `HeatSignalDial.java`.
+- Python analysis tests (`python -m unittest discover -s analysis/tests -t . -v`): 3 tests run, 0 failures (`test_average_resampling_ignores_nodata_and_preserves_empty_cells`, `test_block_assignment_uses_projected_5km_cells`, `test_spatial_folds_never_split_a_block`).
+- Isolated local PostGIS (`postgis/postgis:16-3.4`) migrations and RLS checks: `uhims_fresh` migrated clean V1–V10; `uhims_upgrade` migrated V1–V6, accepted `seed.sql`, and upgraded cleanly through V7–V10; verified `uhims_app_test` sees 10 seeded locations and can insert readings/reports while `uhims_denied_test` sees 0 locations.
+- Maven CI suite (`mvn -B spotless:check verify -Duhims.supabase.integration=true -Duhims.integration.write=true -Duhims.local.postgis.integration=true`): Spotless clean, Checkstyle 0 violations, Surefire 56 tests run (0 failures, 0 errors, 0 skipped, including `AuthServiceTest.concurrentGuessesCannotPassThePerAccountLockoutThreshold`, `HeatSignalDialTest`, `LocationDAOLocalPostgisIntegrationTest`, and `SupabaseIntegrationTest`), and JaCoCo coverage check passed (67 classes analyzed).
+- JavaFX smoke test against isolated local PostGIS (`2025-08-15` seed, `2025-08-16` manual `Morning`/`Afternoon`/`Night`, `2025-08-17` empty date, and `admin` vs. `analyst` accounts): verified login/error feedback, date and time-slot summary updates, role-gated controls, responsive `FlowPane` toolbar without button truncation, `HeatSignalDial` accessible readout and rendering, and staggered summary-card fade/translate animations settling cleanly (`opacity=1.00`, `translateY=0.00`).
+
 ## Iteration 2 details
 
 - Status: DONE.
