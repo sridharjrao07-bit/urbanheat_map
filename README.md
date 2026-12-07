@@ -40,7 +40,7 @@ See [docs/OPERATIONS.md](docs/OPERATIONS.md) for remote database setup, migratio
 - **Evidence-first heat screening:** site UHI is calculated only from eligible measured readings paired with a time-matched green reference. Modeled Open-Meteo values and illustrative seed/synthetic rows remain visible as context, but are not silently treated as field evidence.
 - **Spatial independence warnings:** shared weather-model grid cells are surfaced so multiple coordinates are not mistaken for independent observations.
 - **Decision support, not a black box:** priority scores expose configurable weights, contribution columns, recommendation triggers, and a what-if simulator. Scenario scores are screening aids—not promised cooling forecasts.
-- **A thermal instrument-panel UI:** the dashboard combines animated summary cards, an accessible 0–10 °C mean-UHI signal dial, provenance and quality warnings, a responsive control strip, monitored-site priorities, and the Leaflet spatial view.
+- **A Bengaluru field-atlas UI:** warm survey-paper surfaces, botanical-ink masthead, serif editorial type, compact heat-zone accents, animated data tiles, and an accessible measured-UHI dial make the interface feel like a civic field instrument—not a generic dark dashboard.
 - **Traceable outputs:** PDF snapshots are retained in report history, while the analysis and data workflow keep field observations separate from the city-scale Landsat research pipeline.
 
 ## Architecture

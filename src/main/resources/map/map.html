@@ -3,26 +3,26 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="theme-color" content="#0e1a22">
+    <meta name="theme-color" content="#f1eee5">
     <title>Bengaluru Urban Heat Monitor - Map</title>
     <link rel="stylesheet" href="leaflet/leaflet.css">
     <style>
       :root {
-        --bg: #0e1a22;
-        --panel: rgba(20, 34, 44, .92);
-        --panel-solid: #14222c;
-        --ink: #e8eef1;
-        --muted: rgba(232, 238, 241, .62);
-        --line: rgba(232, 238, 241, .12);
-        --primary: #ff8a3d;
-        --mono: "JetBrains Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+        --bg: #f1eee5;
+        --panel: rgba(255, 253, 247, .96);
+        --panel-solid: #fffdf7;
+        --ink: #1c352f;
+        --muted: #60716b;
+        --line: #d8d2c5;
+        --primary: #b64f38;
+        --mono: "Cascadia Mono", Consolas, Menlo, monospace;
       }
       * { box-sizing: border-box; }
       html, body, #map { height: 100%; margin: 0; }
-      body { font: 14px/1.5 "Segoe UI", Inter, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--bg); }
-      .leaflet-container { font: inherit; background: var(--bg); }
-      /* Free light tiles inverted into a night basemap so heat layers stay the brightest thing on screen */
-      .night-tiles { filter: invert(1) hue-rotate(190deg) brightness(.78) contrast(.92) saturate(.35); }
+      body { font: 14px/1.5 "Aptos", "Segoe UI", Arial, sans-serif; color: var(--ink); background: var(--bg); }
+      .leaflet-container { font: inherit; background: #e9e5da; }
+      /* Keep the geographic context legible beneath the thermal rasters. */
+      .atlas-tiles { filter: none; }
 
       /* Shared panel surface for every map control */
       .panel,
@@ -31,8 +31,8 @@
         background: var(--panel);
         color: var(--ink);
         border: 1px solid var(--line) !important;
-        border-radius: 10px !important;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, .35) !important;
+        border-radius: 5px !important;
+        box-shadow: 0 5px 18px rgba(38, 48, 39, .14) !important;
         backdrop-filter: blur(8px);
       }
       .panel { padding: 10px 12px; }
@@ -40,40 +40,40 @@
         background: transparent; color: var(--ink); border-bottom-color: var(--line);
         width: 32px; height: 32px; line-height: 32px;
       }
-      .leaflet-bar a:hover { background: rgba(255, 255, 255, .06); color: var(--primary); }
-      .leaflet-bar a:first-child { border-radius: 10px 10px 0 0; }
-      .leaflet-bar a:last-child { border-radius: 0 0 10px 10px; }
+      .leaflet-bar a:hover { background: #eee9dc; color: var(--primary); }
+      .leaflet-bar a:first-child { border-radius: 5px 5px 0 0; }
+      .leaflet-bar a:last-child { border-radius: 0 0 5px 5px; }
 
       .leaflet-control-layers-expanded { padding: 10px 12px; }
       .leaflet-control-layers label { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.4; margin: 4px 0; cursor: pointer; }
       .leaflet-control-layers label > span { display: flex; align-items: center; gap: 8px; }
       .leaflet-control-layers input { accent-color: var(--primary); margin: 0; }
-      .leaflet-control-layers-toggle { filter: invert(1) brightness(1.6); width: 36px; height: 36px; }
+      .leaflet-control-layers-toggle { width: 36px; height: 36px; }
       .leaflet-control-layers-separator { border-top-color: var(--line); }
 
       .leaflet-control-attribution {
-        background: rgba(14, 26, 34, .75) !important; color: var(--muted);
-        border-radius: 6px 0 0 0; font-size: 11px;
+        background: rgba(255, 253, 247, .88) !important; color: var(--muted);
+        border-radius: 4px 0 0 0; font-size: 11px;
       }
       .leaflet-control-attribution a { color: var(--ink); }
 
       /* Signature: thermal scale strip */
       .thermal-strip {
         height: 3px; border-radius: 2px;
-        background: linear-gradient(90deg, #1c7ed6, #3a9d5d, #e0a800, #e8590c, #c92a2a);
+        background: linear-gradient(90deg, #3a9d5d, #e0a800, #e8590c, #c92a2a);
       }
 
       .brand { display: flex; flex-direction: column; gap: 6px; min-width: 210px; }
       .eyebrow { margin: 0; font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--primary); }
-      .brand-title { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.25; }
+      .brand-title { margin: 0; font: 700 17px/1.25 Georgia, "Times New Roman", serif; }
       .brand-sub { margin: 0; font-size: 12px; color: var(--muted); }
 
       .control-btn {
         display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-        background: var(--primary); color: #1a0d04;
-        border: 0; border-radius: 8px;
+        background: #193d37; color: #fffdf7;
+        border: 0; border-radius: 5px;
         padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 700;
-        box-shadow: 0 6px 18px rgba(255, 138, 61, .28); cursor: pointer;
+        box-shadow: 0 3px 10px rgba(25, 61, 55, .16); cursor: pointer;
       }
       .control-btn:hover { filter: brightness(1.08); }
       .control-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -100,23 +100,23 @@
 
       .leaflet-tooltip {
         background: var(--panel-solid); color: var(--ink); border: 1px solid var(--line);
-        border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); font-size: 12.5px; padding: 6px 10px;
+        border-radius: 4px; box-shadow: 0 4px 14px rgba(38, 48, 39, .16); font-size: 12.5px; padding: 6px 10px;
       }
       .leaflet-tooltip-left::before { border-left-color: var(--panel-solid); }
       .leaflet-tooltip-right::before { border-right-color: var(--panel-solid); }
 
       .leaflet-popup-content-wrapper, .leaflet-popup-tip {
         background: var(--panel-solid); color: var(--ink);
-        box-shadow: 0 14px 40px rgba(0, 0, 0, .45);
+        box-shadow: 0 8px 24px rgba(38, 48, 39, .18);
       }
-      .leaflet-popup-content-wrapper { border-radius: 12px; border: 1px solid var(--line); }
+      .leaflet-popup-content-wrapper { border-radius: 5px; border: 1px solid var(--line); }
       .leaflet-popup-content { margin: 14px 16px; min-width: 240px; max-width: 320px; }
       .leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
       .popup-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
       .popup-name { font-size: 15px; font-weight: 700; margin: 0; }
       .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; white-space: nowrap; }
       .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
-      .metric { background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+      .metric { background: #f3f0e7; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
       .metric-label { display: block; font-size: 11px; color: var(--muted); }
       .metric-value { display: block; font-family: var(--mono); font-size: 15px; font-weight: 700; }
       .popup-detail { font-size: 12.5px; color: var(--muted); margin: 0 0 6px; }
@@ -129,14 +129,14 @@
       .fallback-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
       .fallback-head h1 { margin: 4px 0; font-size: 22px; text-wrap: balance; }
       #fallbackReason { margin: 0; color: var(--muted); }
-      .table-wrap { background: var(--panel-solid); border: 1px solid var(--line); border-radius: 12px; overflow: auto; }
+      .table-wrap { background: var(--panel-solid); border: 1px solid var(--line); border-radius: 5px; overflow: auto; }
       table { border-collapse: collapse; width: 100%; }
       th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--line); }
       th { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
       td.num, th.num { text-align: right; }
       td.num { font-family: var(--mono); }
       tr:last-child td { border-bottom: 0; }
-      tbody tr:hover { background: rgba(255, 255, 255, .04); }
+      tbody tr:hover { background: #edf2e9; }
 
       @media (max-width: 640px) {
         .brand { min-width: 0; }
@@ -221,7 +221,7 @@
           updateWhenIdle: true,
           keepBuffer: 2,
           zoomAnimation: false,
-          className: 'night-tiles'
+          className: 'atlas-tiles'
         }).addTo(map);
         tileLayer.bringToBack();
         tileLayer.on('tileerror', () => {
@@ -313,7 +313,7 @@
             const content = buildPopup(point, temp, uhi, priority);
             L.circleMarker([point.lat, point.lon], {
               radius: sizes[point.zone] || 6,
-              color: '#0e1a22',
+              color: '#193d37',
               weight: 2,
               fillColor: point.reference ? colors['Reference (baseline)'] : colors[point.zone] || '#777',
               fillOpacity: .9

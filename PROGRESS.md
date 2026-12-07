@@ -185,6 +185,13 @@ Current task: T18 — JaCoCo, Dependabot, CodeQL, and badges (DONE)
 - JavaFX smoke test against isolated local PostGIS (`2025-08-15` seed, `2025-08-16` manual `Morning`/`Afternoon`/`Night`, `2025-08-17` empty date, and `admin` vs. `analyst` accounts): verified login/error feedback, date and time-slot summary updates, role-gated controls, responsive `FlowPane` toolbar without button truncation, `HeatSignalDial` accessible readout and rendering, and staggered summary-card fade/translate animations settling cleanly (`opacity=1.00`, `translateY=0.00`).
 - Follow-up visual QA found JavaFX Modena's `.text-input` rule overrode the inherited prompt color on the unfocused password field; the prompt color is now set directly on `.text-field` and `.password-field`. Final verification on `43cf6ae` confirmed both login prompts are crisp and legible and re-passed the Python suite (3/3), isolated PostGIS migrations/grants/RLS, full Maven CI suite (56/56, 0 skipped; Spotless/Checkstyle/JaCoCo clean), and JavaFX smoke test across date/time-slot changes and admin/read-only roles.
 
+## Iteration 21 — Bengaluru field-atlas visual refresh
+
+- Status: PARTIAL; final JavaFX dashboard rendering still needs a desktop smoke check.
+- Replaced the generic dark/slate JavaFX palette with warm survey-paper surfaces, forest-green masthead, brick-red analysis accent, serif editorial headings, straighter panel edges, and more readable field labels. Updated the login copy and branded masthead around the Bengaluru field-atlas identity.
+- Reworked the embedded Leaflet map controls to use the same paper-and-forest palette and a normal light basemap; updated trend-chart series colors for readable contrast on light plots.
+- Validation: `git diff --check`, `node --check` for both map JavaScript assets, and HTTP 200 checks for `map.html`, its JS/config, Leaflet, and both raster overlays on port 8000. The embedded map is live-previewed; JavaFX/Maven cannot run in this sandbox, so the full desktop theme still needs a desktop smoke test.
+
 ## Iteration 2 details
 
 - Status: DONE.

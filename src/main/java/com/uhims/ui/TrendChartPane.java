@@ -105,16 +105,16 @@ public class TrendChartPane extends VBox {
     HBox legend = new HBox(18);
     if (showDirect) {
       if (data.selectedDirect().hasValues())
-        legend.getChildren().add(legendItem("Selected non-reference site", Color.web("#4FD1C5")));
+        legend.getChildren().add(legendItem("Selected non-reference site", Color.web("#287565")));
       if (data.referenceDirect().hasValues())
         legend
             .getChildren()
-            .add(legendItem("Equal-weight reference-site mean", Color.web("#FF8A3D")));
+            .add(legendItem("Equal-weight reference-site mean", Color.web("#B64F38")));
     } else {
       if (data.selectedModel().hasValues())
-        legend.getChildren().add(legendItem("Selected-site model context", Color.web("#9AA8B2")));
+        legend.getChildren().add(legendItem("Selected-site model context", Color.web("#718078")));
       if (data.referenceModel().hasValues())
-        legend.getChildren().add(legendItem("Reference-site model context", Color.web("#B197FC")));
+        legend.getChildren().add(legendItem("Reference-site model context", Color.web("#725792")));
     }
     chartHolder
         .getChildren()
@@ -207,12 +207,12 @@ public class TrendChartPane extends VBox {
 
   private String lineStyle(String series) {
     return switch (series) {
-      case "site-series" -> "-fx-stroke: #4FD1C5; -fx-stroke-width: 2px;";
-      case "reference-series" -> "-fx-stroke: #FF8A3D; -fx-stroke-width: 2px;";
+      case "site-series" -> "-fx-stroke: #287565; -fx-stroke-width: 2px;";
+      case "reference-series" -> "-fx-stroke: #B64F38; -fx-stroke-width: 2px;";
       case "model-site-series" ->
-          "-fx-stroke: #9AA8B2; -fx-stroke-width: 2px; -fx-stroke-dash-array: 8 5;";
+          "-fx-stroke: #718078; -fx-stroke-width: 2px; -fx-stroke-dash-array: 8 5;";
       case "model-reference-series" ->
-          "-fx-stroke: #B197FC; -fx-stroke-width: 2px; -fx-stroke-dash-array: 8 5;";
+          "-fx-stroke: #725792; -fx-stroke-width: 2px; -fx-stroke-dash-array: 8 5;";
       default -> "";
     };
   }
@@ -220,10 +220,10 @@ public class TrendChartPane extends VBox {
   private String symbolStyle(String series) {
     String color =
         switch (series) {
-          case "site-series" -> "#4FD1C5";
-          case "reference-series" -> "#FF8A3D";
-          case "model-site-series" -> "#9AA8B2";
-          case "model-reference-series" -> "#B197FC";
+          case "site-series" -> "#287565";
+          case "reference-series" -> "#B64F38";
+          case "model-site-series" -> "#718078";
+          case "model-reference-series" -> "#725792";
           default -> "#777777";
         };
     return "-fx-background-color: " + color + ", white;";

@@ -215,7 +215,7 @@ public class DashboardView {
                 12,
                 new VBox(
                     2,
-                    Theme.style(new Label("BENGALURU"), "eyebrow"),
+                    Theme.style(new Label("FIELD ATLAS  /  BENGALURU"), "eyebrow"),
                     Theme.style(new Label("Urban Heat Monitor"), "app-title")),
                 headerSpacer,
                 userChip),
