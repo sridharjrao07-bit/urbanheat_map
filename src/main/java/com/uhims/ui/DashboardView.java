@@ -39,6 +39,7 @@ import javafx.scene.control.TabPane;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -177,9 +178,10 @@ public class DashboardView {
     dateLabel.setLabelFor(date);
     Label slotLabel = Theme.style(new Label("Time slot"), "field-label");
     slotLabel.setLabelFor(slot);
-    HBox controls =
-        new HBox(
+    FlowPane controls =
+        new FlowPane(
             10,
+            8,
             dateLabel,
             date,
             slotLabel,
@@ -190,15 +192,14 @@ public class DashboardView {
             weather,
             pdf);
     controls.setAlignment(Pos.CENTER_LEFT);
-    Region toolbarSpacer = new Region();
-    HBox.setHgrow(toolbarSpacer, Priority.ALWAYS);
-    HBox toolbar = Theme.style(new HBox(10, controls, toolbarSpacer, activity), "toolbar-strip");
-    toolbar.setAlignment(Pos.CENTER_LEFT);
     if (!canWrite) {
       Label readOnlyHint =
           Theme.style(new Label("Live fetch and PDF export need an admin account."), "muted");
       controls.getChildren().add(readOnlyHint);
     }
+    HBox activityRow = new HBox(activity);
+    activityRow.setAlignment(Pos.CENTER_RIGHT);
+    VBox toolbar = Theme.style(new VBox(8, controls, activityRow), "toolbar-strip");
 
     Region headerSpacer = new Region();
     HBox.setHgrow(headerSpacer, Priority.ALWAYS);
@@ -230,7 +231,8 @@ public class DashboardView {
                 metricCard("SITE COVERAGE", coverageValue, "measured sites in scope", "mint"),
                 metricCard("MEAN SITE UHI", meanUhiValue, "above matched green baseline", "heat"),
                 metricCard("WARMEST SITE", hottestValue, "highest monitored reading", "sun"),
-                metricCard("REFERENCE BASELINE", baselineValue, "time-matched green sites", "blue")),
+                metricCard(
+                    "REFERENCE BASELINE", baselineValue, "time-matched green sites", "blue")),
             "metric-row");
     VBox body = Theme.style(new VBox(12, status, metrics, tabs), "dashboard-body");
     VBox.setVgrow(tabs, Priority.ALWAYS);
