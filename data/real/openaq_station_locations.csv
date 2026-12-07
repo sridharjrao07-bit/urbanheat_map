@@ -1,0 +1,7 @@
+location_code,location_id,station_role,name,latitude,longitude,timezone,provider,owner,openaq_url
+OA6984,6984,reference_proxy,"Hebbal, Bengaluru - KSPCB",13.029152,77.585901,Asia/Kolkata,CPCB,Karnataka State Pollution Control Board,https://explore.openaq.org/locations/6984
+OA5644,5644,urban,"Sanegurava Halli, Bengaluru - KSPCB",12.990328,77.5431385,Asia/Kolkata,CPCB,Karnataka State Pollution Control Board,https://explore.openaq.org/locations/5644
+OA3409388,3409388,urban,"Kasturi Nagar, Bengaluru - KSPCB",13.003872,77.664217,Asia/Kolkata,CPCB,Karnataka State Pollution Control Board,https://explore.openaq.org/locations/3409388
+OA6975,6975,urban,"Silk Board, Bengaluru - KSPCB",12.917348,77.622813,Asia/Kolkata,CPCB,Karnataka State Pollution Control Board,https://explore.openaq.org/locations/6975
+OA5607,5607,urban,"Peenya, Bengaluru - CPCB",13.0270199,77.494094,Asia/Kolkata,CPCB,Central Pollution Control Board,https://explore.openaq.org/locations/5607
+OA6973,6973,urban,"Jayanagar 5th Block, Bengaluru - KSPCB",12.920984,77.584908,Asia/Kolkata,CPCB,Karnataka State Pollution Control Board,https://explore.openaq.org/locations/6973
