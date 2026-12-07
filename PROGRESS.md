@@ -187,10 +187,11 @@ Current task: T18 — JaCoCo, Dependabot, CodeQL, and badges (DONE)
 
 ## Iteration 21 — Bengaluru field-atlas visual refresh
 
-- Status: PARTIAL; final JavaFX dashboard rendering still needs a desktop smoke check.
+- Status: DONE.
 - Replaced the generic dark/slate JavaFX palette with warm survey-paper surfaces, forest-green masthead, brick-red analysis accent, serif editorial headings, straighter panel edges, and more readable field labels. Updated the login copy and branded masthead around the Bengaluru field-atlas identity.
 - Reworked the embedded Leaflet map controls to use the same paper-and-forest palette and a normal light basemap; updated trend-chart series colors for readable contrast on light plots.
-- Validation: `git diff --check`, `node --check` for both map JavaScript assets, and HTTP 200 checks for `map.html`, its JS/config, Leaflet, and both raster overlays on port 8000. The embedded map is live-previewed; JavaFX/Maven cannot run in this sandbox, so the full desktop theme still needs a desktop smoke test.
+- Fixed two light-theme contrast issues found during desktop visual QA: removed the global `.text { -fx-fill: -uh-ink; }` override in `src/main/resources/ui/theme.css` (which forced dark text onto the dark forest-green `.app-header`, `.chip`, and `.button.primary` / `.button:default` controls), and updated the background arc track and `"UHI"` label colors in `src/main/java/com/uhims/ui/HeatSignalDial.java` to dark botanical ink (`Color.rgb(28, 53, 47, ...)`).
+- Verification: `git diff --check` clean; Python analysis tests passed (3/3); isolated `postgis/postgis:16-3.4` clean V1–V10 and V6→V10 upgrade migrations, seed, grants, and RLS checks passed; `mvn -B spotless:check verify -Duhims.supabase.integration=true -Duhims.integration.write=true -Duhims.local.postgis.integration=true` passed (Spotless clean, Checkstyle 0 violations, 56 tests run, 0 failures, 0 skipped, JaCoCo 67 classes passed); JavaFX desktop smoke test confirmed legible masthead/chip/primary-button contrast, readable dial track and `"UHI"` readout, light-theme `Day vs night` plot, date/slot updates, and admin vs. read-only controls.
 
 ## Iteration 2 details
 
