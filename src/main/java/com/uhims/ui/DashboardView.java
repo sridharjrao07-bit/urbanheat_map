@@ -60,6 +60,7 @@ public class DashboardView {
   private final Label meanUhiValue = new Label("—");
   private final Label hottestValue = new Label("—");
   private final Label baselineValue = new Label("—");
+  private final HeatSignalDial heatSignalDial = new HeatSignalDial();
   private final List<ParallelTransition> metricAnimations = new ArrayList<>();
   private final List<VBox> metricCards = new ArrayList<>();
   private List<HeatCalculatorService.Site> sites = List.of();
@@ -224,12 +225,13 @@ public class DashboardView {
     Theme.style(activity, "activity");
     Theme.style(status, "status-banner");
     status.setMaxWidth(Double.MAX_VALUE);
-    HBox metrics =
+    FlowPane metrics =
         Theme.style(
-            new HBox(
+            new FlowPane(
+                12,
                 12,
                 metricCard("SITE COVERAGE", coverageValue, "measured sites in scope", "mint"),
-                metricCard("MEAN SITE UHI", meanUhiValue, "above matched green baseline", "heat"),
+                heatMetricCard(),
                 metricCard("WARMEST SITE", hottestValue, "highest monitored reading", "sun"),
                 metricCard(
                     "REFERENCE BASELINE", baselineValue, "time-matched green sites", "blue")),
@@ -246,6 +248,25 @@ public class DashboardView {
     load(true);
   }
 
+  private VBox heatMetricCard() {
+    Label title = Theme.style(new Label("MEAN SITE UHI"), "metric-label");
+    Theme.style(meanUhiValue, "metric-value");
+    Label detail =
+        Theme.style(
+            new Label("vs matched green baseline · dial caps at 10 °C"), "metric-caption");
+    detail.setWrapText(true);
+    VBox readout = new VBox(8, meanUhiValue, detail);
+    HBox.setHgrow(readout, Priority.ALWAYS);
+    HBox signal = new HBox(8, readout, heatSignalDial);
+    signal.setAlignment(Pos.CENTER_LEFT);
+    VBox card = Theme.style(new VBox(6, title, signal), "metric-card", "heat");
+    card.setMinWidth(220);
+    card.setPrefWidth(260);
+    card.setMaxWidth(300);
+    metricCards.add(card);
+    return card;
+  }
+
   private VBox metricCard(String heading, Label value, String caption, String accent) {
     Label title = Theme.style(new Label(heading), "metric-label");
     Theme.style(value, "metric-value");
@@ -253,8 +274,9 @@ public class DashboardView {
     detail.setWrapText(true);
     value.setWrapText(true);
     VBox card = Theme.style(new VBox(8, title, value, detail), "metric-card", accent);
-    card.setMaxWidth(Double.MAX_VALUE);
-    HBox.setHgrow(card, Priority.ALWAYS);
+    card.setMinWidth(220);
+    card.setPrefWidth(260);
+    card.setMaxWidth(300);
     metricCards.add(card);
     return card;
   }
@@ -413,6 +435,7 @@ public class DashboardView {
     coverageValue.setText(snapshot.coverage() + " / " + snapshot.eligibleSites());
     meanUhiValue.setText(
         snapshot.meanUhi() == null ? "Unavailable" : fmt(snapshot.meanUhi()) + " °C");
+    heatSignalDial.setValue(snapshot.meanUhi());
     hottestValue.setText(
         snapshot.hottest() == null ? "Unavailable" : snapshot.hottest().location().name());
     baselineValue.setText(
