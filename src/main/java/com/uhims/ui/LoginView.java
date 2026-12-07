@@ -41,7 +41,8 @@ public class LoginView {
     passwordLabel.setLabelFor(password);
     Label subtitle =
         Theme.style(
-            new Label("Compare monitored sites against a time-matched green reference baseline."),
+            new Label(
+                "Read monitored-site heat against time-matched green references. Modeled data stays separate."),
             "muted");
     subtitle.setWrapText(true);
 
@@ -50,8 +51,8 @@ public class LoginView {
             16,
             new VBox(
                 6,
-                Theme.style(new Label("BENGALURU URBAN HEAT MONITOR"), "eyebrow"),
-                Theme.style(new Label("Urban Heat Screening"), "title"),
+                Theme.style(new Label("BENGALURU / FIELD ATLAS"), "eyebrow"),
+                Theme.style(new Label("Heat, read in the field."), "title"),
                 subtitle),
             new VBox(6, usernameLabel, username),
             new VBox(6, passwordLabel, password),

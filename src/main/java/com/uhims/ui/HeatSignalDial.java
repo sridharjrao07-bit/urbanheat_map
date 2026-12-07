@@ -61,9 +61,9 @@ final class HeatSignalDial extends Canvas {
   }
 
   private static Color signalColor(double value) {
-    if (value < 2) return Color.web("#60d4ad");
-    if (value < 4) return Color.web("#f4ca69");
-    if (value < 6) return Color.web("#ff8a3d");
-    return Color.web("#e8590c");
+    if (value < 2) return Color.web("#376d4e");
+    if (value < 4) return Color.web("#8b6a14");
+    if (value < 6) return Color.web("#ae4b32");
+    return Color.web("#9a312d");
   }
 }
