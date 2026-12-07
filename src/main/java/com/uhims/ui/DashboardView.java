@@ -21,7 +21,10 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import javafx.animation.FadeTransition;
+import javafx.animation.ParallelTransition;
 import javafx.animation.PauseTransition;
+import javafx.animation.TranslateTransition;
 import javafx.application.Platform;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
@@ -52,6 +55,12 @@ public class DashboardView {
   private final ReadingDAO readingDAO;
   private final Label status = new Label("Loading readings…");
   private final Label activity = new Label();
+  private final Label coverageValue = new Label("—");
+  private final Label meanUhiValue = new Label("—");
+  private final Label hottestValue = new Label("—");
+  private final Label baselineValue = new Label("—");
+  private final List<ParallelTransition> metricAnimations = new ArrayList<>();
+  private final List<VBox> metricCards = new ArrayList<>();
   private List<HeatCalculatorService.Site> sites = List.of();
   private HeatCalculatorService.Analysis snapshot;
   private LocalDate loadedDate;
@@ -214,7 +223,16 @@ public class DashboardView {
     Theme.style(activity, "activity");
     Theme.style(status, "status-banner");
     status.setMaxWidth(Double.MAX_VALUE);
-    VBox body = Theme.style(new VBox(12, status, tabs), "dashboard-body");
+    HBox metrics =
+        Theme.style(
+            new HBox(
+                12,
+                metricCard("SITE COVERAGE", coverageValue, "measured sites in scope", "mint"),
+                metricCard("MEAN SITE UHI", meanUhiValue, "above matched green baseline", "heat"),
+                metricCard("WARMEST SITE", hottestValue, "highest monitored reading", "sun"),
+                metricCard("REFERENCE BASELINE", baselineValue, "time-matched green sites", "blue")),
+            "metric-row");
+    VBox body = Theme.style(new VBox(12, status, metrics, tabs), "dashboard-body");
     VBox.setVgrow(tabs, Priority.ALWAYS);
     VBox root = new VBox(header, Theme.style(new Region(), "thermal-scale"), toolbar, body);
     VBox.setVgrow(body, Priority.ALWAYS);
@@ -224,6 +242,38 @@ public class DashboardView {
     web.getEngine()
         .load(Objects.requireNonNull(getClass().getResource("/map/map.html")).toExternalForm());
     load(true);
+  }
+
+  private VBox metricCard(String heading, Label value, String caption, String accent) {
+    Label title = Theme.style(new Label(heading), "metric-label");
+    Theme.style(value, "metric-value");
+    Label detail = Theme.style(new Label(caption), "metric-caption");
+    detail.setWrapText(true);
+    value.setWrapText(true);
+    VBox card = Theme.style(new VBox(8, title, value, detail), "metric-card", accent);
+    card.setMaxWidth(Double.MAX_VALUE);
+    HBox.setHgrow(card, Priority.ALWAYS);
+    metricCards.add(card);
+    return card;
+  }
+
+  private void animateMetrics() {
+    metricAnimations.forEach(ParallelTransition::stop);
+    metricAnimations.clear();
+    for (int index = 0; index < metricCards.size(); index++) {
+      var card = metricCards.get(index);
+      FadeTransition fade = new FadeTransition(Duration.millis(260), card);
+      fade.setFromValue(0.55);
+      fade.setToValue(1);
+      fade.setDelay(Duration.millis(index * 55));
+      TranslateTransition rise = new TranslateTransition(Duration.millis(260), card);
+      rise.setFromY(7);
+      rise.setToY(0);
+      rise.setDelay(Duration.millis(index * 55));
+      ParallelTransition animation = new ParallelTransition(fade, rise);
+      metricAnimations.add(animation);
+      animation.playFromStart();
+    }
   }
 
   private TableColumn<HeatAnalysisResult, Object> column(
@@ -358,6 +408,14 @@ public class DashboardView {
             loadedDate == null ? date.getValue() : loadedDate,
             slot.getValue(),
             Instant.now());
+    coverageValue.setText(snapshot.coverage() + " / " + snapshot.eligibleSites());
+    meanUhiValue.setText(
+        snapshot.meanUhi() == null ? "Unavailable" : fmt(snapshot.meanUhi()) + " °C");
+    hottestValue.setText(
+        snapshot.hottest() == null ? "Unavailable" : snapshot.hottest().location().name());
+    baselineValue.setText(
+        snapshot.baseline() == null ? "Unavailable" : fmt(snapshot.baseline()) + " °C");
+    animateMetrics();
     HeatAnalysisResult previouslySelected = table.getSelectionModel().getSelectedItem();
     Long previousId = previouslySelected == null ? null : previouslySelected.location().id();
     table.getItems().setAll(snapshot.sites());

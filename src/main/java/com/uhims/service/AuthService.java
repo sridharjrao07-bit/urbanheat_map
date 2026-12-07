@@ -45,39 +45,41 @@ public class AuthService {
     String key = normalizedUsername.toLowerCase(Locale.ROOT);
     long now = clock.millis();
     Attempts state = attemptState(key, now);
+    // Keep lookup, password verification, and failure accounting in one per-account critical
+    // section. Otherwise concurrent guesses can all pass the initial lockout check before one
+    // of them records the fifth failure.
     synchronized (state) {
-      if (state.blockedUntil > now) return Optional.empty();
+      long attemptTime = clock.millis();
+      if (state.blockedUntil > attemptTime) return Optional.empty();
       if (state.blockedUntil > 0) {
         state.failures = 0;
         state.blockedUntil = 0;
       }
-      state.lastActivity = now;
-    }
+      state.lastActivity = attemptTime;
 
-    Optional<User> account = dao.find(normalizedUsername);
-    String passwordHash =
-        account
-            .map(User::passwordHash)
-            .filter(java.util.Objects::nonNull)
-            .orElse(DUMMY_PASSWORD_HASH);
-    boolean passwordMatches =
-        passwordChecker.matches(password == null ? "" : password, passwordHash);
-    boolean authorizedRole =
-        account
-            .map(User::role)
-            .filter(role -> "admin".equals(role) || "analyst".equals(role))
-            .isPresent();
+      Optional<User> account = dao.find(normalizedUsername);
+      String passwordHash =
+          account
+              .map(User::passwordHash)
+              .filter(java.util.Objects::nonNull)
+              .orElse(DUMMY_PASSWORD_HASH);
+      boolean passwordMatches =
+          passwordChecker.matches(password == null ? "" : password, passwordHash);
+      boolean authorizedRole =
+          account
+              .map(User::role)
+              .filter(role -> "admin".equals(role) || "analyst".equals(role))
+              .isPresent();
 
-    if (account.isPresent() && authorizedRole && passwordMatches) {
-      attempts.remove(key, state);
-      return account;
-    }
+      if (account.isPresent() && authorizedRole && passwordMatches) {
+        attempts.remove(key, state);
+        return account;
+      }
 
-    synchronized (state) {
       state.lastActivity = clock.millis();
       if (++state.failures >= MAX_FAILURES) state.blockedUntil = state.lastActivity + LOCK_MILLIS;
+      return Optional.empty();
     }
-    return Optional.empty();
   }
 
   private Attempts attemptState(String key, long now) {

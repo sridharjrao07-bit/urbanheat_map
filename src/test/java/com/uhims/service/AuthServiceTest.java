@@ -94,6 +94,47 @@ class AuthServiceTest {
   }
 
   @Test
+  void concurrentGuessesCannotPassThePerAccountLockoutThreshold() throws Exception {
+    AtomicInteger passwordChecks = new AtomicInteger();
+    User account = new User(9, "reader", "analyst", "unused-hash");
+    UserDAO users =
+        new UserDAO() {
+          @Override
+          public Optional<User> find(String username) {
+            return Optional.of(account);
+          }
+        };
+    AuthService auth =
+        new AuthService(
+            users,
+            new MutableClock(),
+            10,
+            (password, hash) -> {
+              passwordChecks.incrementAndGet();
+              return false;
+            });
+    var executor = java.util.concurrent.Executors.newFixedThreadPool(12);
+    var start = new java.util.concurrent.CountDownLatch(1);
+    try {
+      var attempts =
+          java.util.stream.IntStream.range(0, 12)
+              .mapToObj(
+                  ignored ->
+                      executor.submit(
+                          () -> {
+                            start.await();
+                            return auth.authenticate("reader", "wrong");
+                          }))
+              .toList();
+      start.countDown();
+      for (var attempt : attempts) assertTrue(attempt.get().isEmpty());
+      assertEquals(5, passwordChecks.get());
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  @Test
   void acceptsPythonAndNodeBcryptPrefixes() throws Exception {
     String hash = BCrypt.hashpw("shared password", BCrypt.gensalt(4));
     for (String prefix : new String[] {"$2b$", "$2y$"}) {

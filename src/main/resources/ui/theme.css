@@ -213,6 +213,41 @@
   -fx-line-spacing: 2px;
 }
 
+/* ---------- Live analysis snapshot ---------- */
+.metric-row { -fx-alignment: CENTER; }
+.metric-card {
+  -fx-min-height: 102px;
+  -fx-padding: 13px 15px 12px 15px;
+  -fx-background-color: linear-gradient(to bottom right, #1b2c38, #172832);
+  -fx-background-radius: 10px;
+  -fx-border-color: -uh-line;
+  -fx-border-radius: 10px;
+  -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.16), 12, 0, 0, 3);
+}
+.metric-card:hover {
+  -fx-background-color: linear-gradient(to bottom right, #213642, #1a3039);
+  -fx-border-color: rgba(232, 238, 241, 0.24);
+}
+.metric-card.mint { -fx-border-color: -uh-line -uh-line -uh-line #60d4ad; }
+.metric-card.heat { -fx-border-color: -uh-line -uh-line -uh-line -uh-primary; }
+.metric-card.sun { -fx-border-color: -uh-line -uh-line -uh-line #f4ca69; }
+.metric-card.blue { -fx-border-color: -uh-line -uh-line -uh-line #70b8ed; }
+.metric-label {
+  -fx-font-size: 10px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -uh-muted;
+}
+.metric-value {
+  -fx-font-size: 22px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -uh-ink;
+}
+.metric-caption { -fx-font-size: 11px; -fx-text-fill: -uh-muted; }
+.metric-card.mint .metric-value { -fx-text-fill: #80e0c0; }
+.metric-card.heat .metric-value { -fx-text-fill: #ff9d64; }
+.metric-card.sun .metric-value { -fx-text-fill: #f4ca69; }
+.metric-card.blue .metric-value { -fx-text-fill: #83c6f4; }
+
 /* ---------- Tabs ---------- */
 .tab-pane > .tab-header-area { -fx-padding: 0; }
 .tab-pane > .tab-header-area > .tab-header-background {
