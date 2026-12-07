@@ -92,9 +92,7 @@ public class DashboardView {
     date.setOnAction(event -> load(true));
     slot.setOnAction(event -> analyze());
     table.getColumns().add(column("Site", result -> result.location().name()));
-    table
-        .getColumns()
-        .add(numeric(column("Temperature °C", result -> fmt(result.temperatureC()))));
+    table.getColumns().add(numeric(column("Temperature °C", result -> fmt(result.temperatureC()))));
     table.getColumns().add(numeric(column("UHI °C", result -> fmt(result.uhi()))));
     table
         .getColumns()

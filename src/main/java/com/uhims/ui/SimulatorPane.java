@@ -21,8 +21,7 @@ public class SimulatorPane extends VBox {
       return;
     }
     var location = result.location();
-    getChildren()
-        .add(Theme.style(new Label("Scenario for: " + location.name()), "section-title"));
+    getChildren().add(Theme.style(new Label("Scenario for: " + location.name()), "section-title"));
     Label description =
         new Label(
             "Scenario only: observed UHI remains fixed. Pavement and built-up sliders reduce score factors, not mapped land area. New vegetation uses remaining open land/water; no values are saved.");

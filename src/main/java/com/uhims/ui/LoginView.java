@@ -41,8 +41,7 @@ public class LoginView {
     passwordLabel.setLabelFor(password);
     Label subtitle =
         Theme.style(
-            new Label(
-                "Compare monitored sites against a time-matched green reference baseline."),
+            new Label("Compare monitored sites against a time-matched green reference baseline."),
             "muted");
     subtitle.setWrapText(true);
 
