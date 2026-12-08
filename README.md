@@ -41,7 +41,7 @@ See [docs/OPERATIONS.md](docs/OPERATIONS.md) for remote database setup, migratio
 - **Spatial independence warnings:** shared weather-model grid cells are surfaced so multiple coordinates are not mistaken for independent observations.
 - **Decision support, not a black box:** priority scores expose configurable weights, contribution columns, recommendation triggers, and a what-if simulator. Scenario scores are screening aids—not promised cooling forecasts.
 - **A Bengaluru field-atlas UI:** warm survey-paper surfaces, botanical-ink masthead, serif editorial type, compact heat-zone accents, animated data tiles, and an accessible measured-UHI dial make the interface feel like a civic field instrument—not a generic dark dashboard.
-- **Traceable outputs:** PDF snapshots are retained in report history, while the analysis and data workflow keep field observations separate from the city-scale Landsat research pipeline.
+- **Traceable outputs:** PDF reports are exported to a user-selected path, and report history retains matching analysis metadata. The analysis and data workflow keeps field observations separate from the city-scale Landsat research pipeline.
 
 ## Architecture
 

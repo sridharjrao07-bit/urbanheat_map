@@ -17,7 +17,7 @@ Current task: T18 — JaCoCo, Dependabot, CodeQL, and badges (DONE)
 | T10 | DONE | Removed wildcard imports and one-letter locals, narrowed broad catches, formatted pom.xml, and enforced Checkstyle rules. |
 | T11 | DONE | Single-site nearest-reference lookup uses a GIST-indexed spatial query; local PostGIS test is opt-in. |
 | T12 | DONE | DAO constructors accept an injectable connection provider and retain application-default constructors. |
-| T13 | DONE | Unknown usernames receive a dummy BCrypt check; stale and excess lockout entries are evicted; DB calls run outside locks. |
+| T13 | DONE | Unknown usernames receive a dummy BCrypt check; per-account synchronization serializes lookup, password verification, and lockout accounting; stale and excess attempt entries are evicted. |
 | T14 | DONE | Locations are archived without cascading history deletion; active queries exclude them and DB triggers write append-only audit entries. |
 | T15 | DONE | Nine Flyway migrations passed against local PostGIS on a clean database and on an upgrade path from V6 through V9. |
 | T16 | DONE | Local Compose PostGIS, migrations, and seed completed; integration tests passed with an isolated test role and no skipped tests. |
@@ -120,7 +120,7 @@ Current task: T18 — JaCoCo, Dependabot, CodeQL, and badges (DONE)
 
 - Status: DONE.
 - Files changed for T13: `src/main/java/com/uhims/service/AuthService.java`, `src/test/java/com/uhims/service/AuthServiceTest.java`, `PROGRESS.md`.
-- Unknown users now execute a dummy BCrypt verification. Login attempts use short per-account synchronized sections; DAO lookups and BCrypt checks happen outside locks. Stale entries expire after 15 minutes, the map is capped, and the oldest entry is evicted at capacity.
+- Unknown users now execute a dummy BCrypt verification. Per-account synchronization covers the lockout check, DAO lookup, password verification, and failure accounting so concurrent attempts cannot pass the threshold. Stale entries expire after 15 minutes, the map is capped at 10,000 accounts, and the oldest entry is evicted at capacity.
 - Tests cover successful authentication/lockout, unknown-user password checks, stale-entry cleanup, capacity eviction, and BCrypt prefix compatibility.
 - Verification: `.tools/apache-maven-3.9.9/bin/mvn.cmd -B spotless:apply spotless:check test` passed with 51 tests, 0 failures, 0 errors, and 4 skipped database integration tests.
 - Next task: T14 — soft-delete locations and add audit logging.
