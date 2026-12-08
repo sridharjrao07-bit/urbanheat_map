@@ -44,11 +44,27 @@ def resample_average(
     dst_crs,
     width: int,
     height: int,
+    min_valid_coverage: float = 0.7,
 ) -> np.ndarray:
-    """Average continuous values onto a coarser grid while preserving nodata."""
+    """Average continuous values and mask cells below the valid-area threshold."""
+    if not 0.0 <= min_valid_coverage <= 1.0:
+        raise ValueError("min_valid_coverage must be between 0 and 1")
+    source_values = source.astype("float32")
+    valid_source = np.isfinite(source_values).astype("float32")
+    coverage = np.zeros((height, width), dtype="float32")
+    reproject(
+        source=valid_source,
+        destination=coverage,
+        src_transform=src_transform,
+        src_crs=src_crs,
+        dst_transform=dst_transform,
+        dst_crs=dst_crs,
+        dst_nodata=0.0,
+        resampling=Resampling.average,
+    )
     destination = np.full((height, width), np.nan, dtype="float32")
     reproject(
-        source=source.astype("float32"),
+        source=source_values,
         destination=destination,
         src_transform=src_transform,
         src_crs=src_crs,
@@ -58,6 +74,7 @@ def resample_average(
         dst_nodata=np.nan,
         resampling=Resampling.average,
     )
+    destination[coverage < min_valid_coverage] = np.nan
     return destination
 
 
@@ -68,12 +85,15 @@ def prepare_training_support(
     sites_path: Path,
     output_dir: Path,
     target_support_m: float = 100.0,
+    min_valid_coverage: float = 0.7,
 ) -> TrainingAssets:
     """Aggregate 30 m inputs to ~100 m before sampling and model fitting.
 
     Coarser inputs (such as the 1 km synthetic smoke test) are kept at native
     support; this function never upsamples them to 100 m.
     """
+    if not 0.0 <= min_valid_coverage <= 1.0:
+        raise ValueError("min_valid_coverage must be between 0 and 1")
     original_pixels = pd.read_csv(pixels_path)
     source_sample_count = len(original_pixels)
     with rasterio.open(rasters_path) as source_predictors:
@@ -107,6 +127,7 @@ def prepare_training_support(
                 source_predictors.crs,
                 width,
                 height,
+                min_valid_coverage=min_valid_coverage,
             )
             for i in range(1, source_predictors.count + 1)
         ])
@@ -123,6 +144,7 @@ def prepare_training_support(
             destination.update_tags(
                 support_m=target_support_m,
                 method="area-weighted average of continuous Landsat L2 grid cells",
+                min_valid_coverage=f"{min_valid_coverage:.3f}",
                 ST_QA_role="uncertainty layer only; excluded from model features",
             )
         target_crs = source_predictors.crs
@@ -138,6 +160,7 @@ def prepare_training_support(
             target_crs,
             width,
             height,
+            min_valid_coverage=min_valid_coverage,
         )
         lst_profile = source_lst.profile.copy()
         lst_profile.update(
@@ -148,7 +171,11 @@ def prepare_training_support(
         with rasterio.open(aggregated_lst, "w", **lst_profile) as destination:
             destination.write(np.where(np.isfinite(lst), lst, -9999.0), 1)
             destination.set_band_description(1, "LST_C")
-            destination.update_tags(support_m=target_support_m, aggregation="average")
+            destination.update_tags(
+                support_m=target_support_m,
+                aggregation="average",
+                min_valid_coverage=f"{min_valid_coverage:.3f}",
+            )
 
     valid = np.all(np.isfinite(stack[[band_names.index(name) for name in features]]), axis=0)
     valid &= np.isfinite(lst)

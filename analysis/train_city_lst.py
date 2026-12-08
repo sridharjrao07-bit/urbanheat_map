@@ -128,6 +128,8 @@ def main():
     ap.add_argument("--trees", type=int, default=400)
     ap.add_argument("--training-support-m", type=float, default=100.0,
                     help="Aggregate finer Landsat grids to the approximate native thermal support; coarser inputs stay native")
+    ap.add_argument("--min-valid-coverage", type=float, default=0.7,
+                    help="Minimum valid source-area fraction per aggregate cell between 0 and 1 (default: 0.7)")
     args = ap.parse_args()
     require_inputs(ap, [args.pixels, args.rasters, args.lst_raster, args.sites, args.sensor])
     source_pixels_dir = args.pixels.parent
@@ -135,7 +137,8 @@ def main():
 
     prepared = prepare_training_support(
         args.pixels, args.rasters, args.lst_raster, args.sites, args.out,
-        target_support_m=args.training_support_m)
+        target_support_m=args.training_support_m,
+        min_valid_coverage=args.min_valid_coverage)
     args.pixels = prepared.pixels_path
     args.rasters = prepared.rasters_path
     args.lst_raster = prepared.lst_path
