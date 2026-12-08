@@ -27,8 +27,12 @@ from scipy.stats import pearsonr, spearmanr
 from sklearn.linear_model import LinearRegression
 from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
 from sklearn.metrics import mean_squared_error, r2_score
-from features import PREDICTOR_CANDIDATES, prepare_training_support
-from spatial_cv import iter_spatial_splits, spatial_block_groups
+try:
+    from .features import PREDICTOR_CANDIDATES, prepare_training_support
+    from .spatial_cv import iter_spatial_splits, spatial_block_groups
+except ImportError:
+    from features import PREDICTOR_CANDIDATES, prepare_training_support
+    from spatial_cv import iter_spatial_splits, spatial_block_groups
 
 SEED = 20261202
 
@@ -117,6 +121,123 @@ def require_inputs(parser, paths):
         parser.error("; ".join(parts))
 
 
+def validate_training_inputs(
+    pixels_path: Path,
+    rasters_path: Path,
+    lst_path: Path,
+    sites_path: Path,
+    sensor_path: Path,
+    training_support_m: float = 100.0,
+) -> bool:
+    """Validate CSV schemas, examples, and raster alignment before any outputs.
+
+    Returns True when the sensor file consists only of explicitly marked
+    example rows, which means pilot validation must be skipped.
+    """
+    if not np.isfinite(training_support_m) or training_support_m <= 0:
+        raise ValueError("training_support_m must be a finite positive number")
+
+    pixels = pd.read_csv(pixels_path)
+    if pixels.empty:
+        raise ValueError(f"Pixel samples are empty: {pixels_path}")
+    model_features = [name for name in PREDICTOR_CANDIDATES if name in pixels.columns]
+    required_predictors = {"NDVI", "NDBI", "NDWI", "albedo", "built_intensity"}
+    missing_predictors = sorted(required_predictors - set(model_features))
+    if missing_predictors:
+        raise ValueError(f"Pixel CSV is missing required predictor columns: {', '.join(missing_predictors)}")
+
+    scene_schema = {"row", "col", "lst_c"}.issubset(pixels.columns)
+    if scene_schema:
+        coordinate_columns = ["row", "col"]
+        target_column = "lst_c"
+    else:
+        target_column = "LST_C" if "LST_C" in pixels.columns else "lst_c" if "lst_c" in pixels.columns else None
+        coordinate_columns = ["x_m", "y_m"]
+        if target_column is None:
+            raise ValueError("Pixel CSV must contain row, col, lst_c or x_m, y_m, LST_C columns")
+    sample_columns = model_features + coordinate_columns + [target_column]
+    numeric = pixels[sample_columns].apply(pd.to_numeric, errors="coerce").to_numpy(dtype="float64")
+    usable_rows = np.isfinite(numeric).all(axis=1)
+    if int(usable_rows.sum()) < 100:
+        raise ValueError("Pixel CSV must contain at least 100 rows with finite required predictors, coordinates, and LST")
+
+    sites = pd.read_csv(sites_path, dtype={"site_id": str})
+    required_sites = {"site_id", "longitude", "latitude"}
+    missing_sites = sorted(required_sites - set(sites.columns))
+    if missing_sites:
+        raise ValueError(f"Site CSV is missing required columns: {', '.join(missing_sites)}")
+    if sites.empty or sites.site_id.isna().any() or sites.site_id.astype(str).str.strip().eq("").any():
+        raise ValueError("Site CSV must contain non-empty site_id values")
+    if sites.site_id.duplicated().any():
+        raise ValueError("Site CSV site_id values must be unique")
+    site_coordinates = sites[["longitude", "latitude"]].apply(pd.to_numeric, errors="coerce").to_numpy(dtype="float64")
+    if not np.isfinite(site_coordinates).all():
+        raise ValueError("Site CSV longitude and latitude must be finite numbers")
+
+    with rasterio.open(rasters_path) as raster_ds, rasterio.open(lst_path) as lst_ds:
+        if raster_ds.crs is None or lst_ds.crs is None:
+            raise ValueError("Predictor and LST rasters must both declare a CRS")
+        if (
+            raster_ds.crs != lst_ds.crs
+            or raster_ds.width != lst_ds.width
+            or raster_ds.height != lst_ds.height
+            or raster_ds.transform != lst_ds.transform
+        ):
+            raise ValueError("Predictor and LST rasters must share the same grid and transform")
+        raster_names = [name.strip() if name else "" for name in (raster_ds.descriptions or [])]
+        if not all(raster_names):
+            raster_names = [f"band_{index}" for index in range(1, raster_ds.count + 1)]
+        missing_bands = sorted(set(model_features) - set(raster_names))
+        if missing_bands:
+            raise ValueError(f"Predictor raster is missing required bands: {', '.join(missing_bands)}")
+        source_resolution = min(abs(raster_ds.transform.a), abs(raster_ds.transform.e))
+        if source_resolution >= training_support_m and not ({"LST_C", "lst_c"} & set(sites.columns)):
+            raise ValueError("Native-support site CSV must contain LST_C or lst_c")
+        if scene_schema:
+            row_values = pd.to_numeric(pixels["row"], errors="coerce").to_numpy(dtype="float64")
+            col_values = pd.to_numeric(pixels["col"], errors="coerce").to_numpy(dtype="float64")
+            fractional_coordinates = ((row_values % 1) != 0) | ((col_values % 1) != 0)
+            if np.any(usable_rows & fractional_coordinates):
+                raise ValueError("Pixel row and col values must be integers")
+            if np.any(usable_rows & ((row_values < 0) | (col_values < 0)
+                                     | (row_values >= raster_ds.height) | (col_values >= raster_ds.width))):
+                raise ValueError("Pixel row/col falls outside predictor raster")
+
+    sensor = pd.read_csv(sensor_path, dtype={"site_id": str})
+    if sensor.empty:
+        raise ValueError("Sensor CSV must contain real measurements or explicitly marked example rows")
+    if "site_id" not in sensor.columns:
+        raise ValueError("Sensor CSV is missing required column: site_id")
+    if sensor.site_id.isna().any() or sensor.site_id.astype(str).str.strip().eq("").any():
+        raise ValueError("Sensor CSV must contain non-empty site_id values")
+    if "is_example" in sensor.columns:
+        example_values = sensor.is_example.astype(str).str.strip().str.lower()
+        if not example_values.isin({"true", "false", "1", "0"}).all():
+            raise ValueError("Sensor CSV is_example values must be true or false")
+        example_rows = example_values.isin({"true", "1"})
+    else:
+        example_rows = pd.Series(False, index=sensor.index)
+    if example_rows.any() and not example_rows.all():
+        raise ValueError("Sensor CSV mixes example rows with measurements; replace/remove all example rows")
+    sensor_examples_only = bool(example_rows.all())
+    if sensor_examples_only:
+        return True
+
+    if "measured_uhi_c" not in sensor.columns:
+        raise ValueError("Sensor CSV is missing required column: measured_uhi_c")
+    if sensor.site_id.duplicated().any():
+        raise ValueError("Sensor CSV must have at most one row per site_id")
+    measured_uhi = pd.to_numeric(sensor["measured_uhi_c"], errors="coerce").to_numpy(dtype="float64")
+    if not np.isfinite(measured_uhi).any():
+        raise ValueError("Sensor CSV has no finite measured_uhi_c values")
+    unknown_sites = sorted(set(sensor.site_id.astype(str)) - set(sites.site_id.astype(str)))
+    if unknown_sites:
+        raise ValueError(f"Sensor site_id values are missing from site CSV: {', '.join(unknown_sites)}")
+    if "measured_lst_c" in sensor.columns:
+        pd.to_numeric(sensor["measured_lst_c"], errors="coerce")
+    return False
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pixels", type=Path, required=True, help="GEE pixel_training_samples.csv")
@@ -132,6 +253,9 @@ def main():
                     help="Minimum valid source-area fraction per aggregate cell between 0 and 1 (default: 0.7)")
     args = ap.parse_args()
     require_inputs(ap, [args.pixels, args.rasters, args.lst_raster, args.sites, args.sensor])
+    sensor_examples_only = validate_training_inputs(
+        args.pixels, args.rasters, args.lst_raster, args.sites, args.sensor,
+        training_support_m=args.training_support_m)
     source_pixels_dir = args.pixels.parent
     args.out.mkdir(parents=True, exist_ok=True)
 
@@ -177,53 +301,51 @@ def main():
     primary_mean = np.full(len(pixels), np.nan)
     primary_ndvi = np.full(len(pixels), np.nan)
     primary_with_st_qa = np.full(len(pixels), np.nan)
-    for block_m in (5000,):
-        groups = spatial_block_groups(pixels.x_m, pixels.y_m, block_m)
-        n_folds = min(5, int(groups.nunique()))
-        if block_m == 5000 and n_folds < 5:
-            raise ValueError("5 km spatial cross-validation needs at least five distinct blocks; increase pixel coverage.")
-        oof = np.full(len(pixels), np.nan)
-        mean_oof = np.full(len(pixels), np.nan)
-        ndvi_oof = np.full(len(pixels), np.nan)
-        linear_all_oof = np.full(len(pixels), np.nan)
-        gradient_boosting_oof = np.full(len(pixels), np.nan)
-        with_st_qa_oof = np.full(len(pixels), np.nan)
-        fold_count = 0
-        for train_idx, test_idx in iter_spatial_splits(
-                pixels[features], pixels.LST_C, groups, n_folds):
-            candidate = new_model()
-            x_train = pixels.iloc[train_idx][features].to_numpy()
-            x_test = pixels.iloc[test_idx][features].to_numpy()
-            candidate.fit(x_train, pixels.iloc[train_idx].LST_C.to_numpy())
-            oof[test_idx] = candidate.predict(x_test)
-            if block_m == 5000:
-                mean_oof[test_idx] = float(pixels.iloc[train_idx].LST_C.mean())
-                linear = LinearRegression().fit(pixels.iloc[train_idx][["NDVI"]], pixels.iloc[train_idx].LST_C)
-                ndvi_oof[test_idx] = linear.predict(pixels.iloc[test_idx][["NDVI"]])
-                linear_all = LinearRegression().fit(pixels.iloc[train_idx][features], pixels.iloc[train_idx].LST_C)
-                linear_all_oof[test_idx] = linear_all.predict(pixels.iloc[test_idx][features])
-                booster = GradientBoostingRegressor(
-                    n_estimators=150, learning_rate=0.05, max_depth=2,
-                    min_samples_leaf=3, random_state=SEED)
-                booster.fit(pixels.iloc[train_idx][features], pixels.iloc[train_idx].LST_C)
-                gradient_boosting_oof[test_idx] = booster.predict(pixels.iloc[test_idx][features])
-            if block_m == 5000 and "ST_QA" in pixels.columns and pixels.ST_QA.notna().all():
-                qa_features = features + ["ST_QA"]
-                qa_model = new_model()
-                qa_model.fit(
-                    pixels.iloc[train_idx][qa_features].to_numpy(),
-                    pixels.iloc[train_idx].LST_C.to_numpy())
-                with_st_qa_oof[test_idx] = qa_model.predict(
-                    pixels.iloc[test_idx][qa_features].to_numpy())
-            fold_count += 1
-        split_rows.append({"block_size_m": block_m, "block_count": int(groups.nunique()),
-            "fold_count": fold_count, "oof_n": int(np.isfinite(oof).sum()),
-            "RF_R2": float(r2_score(pixels.LST_C, oof)), "RF_RMSE_C": rmse(pixels.LST_C, oof)})
-        if block_m == 5000:
-            primary_oof = oof; primary_mean = mean_oof; primary_ndvi = ndvi_oof
-            primary_linear_all = linear_all_oof
-            primary_gradient_boosting = gradient_boosting_oof
-            primary_with_st_qa = with_st_qa_oof
+    block_m = 5000
+    groups = spatial_block_groups(pixels.x_m, pixels.y_m, block_m)
+    n_folds = min(5, int(groups.nunique()))
+    if n_folds < 5:
+        raise ValueError("5 km spatial cross-validation needs at least five distinct blocks; increase pixel coverage.")
+    oof = np.full(len(pixels), np.nan)
+    mean_oof = np.full(len(pixels), np.nan)
+    ndvi_oof = np.full(len(pixels), np.nan)
+    linear_all_oof = np.full(len(pixels), np.nan)
+    gradient_boosting_oof = np.full(len(pixels), np.nan)
+    with_st_qa_oof = np.full(len(pixels), np.nan)
+    fold_count = 0
+    for train_idx, test_idx in iter_spatial_splits(
+            pixels[features], pixels.LST_C, groups, n_folds):
+        candidate = new_model()
+        x_train = pixels.iloc[train_idx][features].to_numpy()
+        x_test = pixels.iloc[test_idx][features].to_numpy()
+        candidate.fit(x_train, pixels.iloc[train_idx].LST_C.to_numpy())
+        oof[test_idx] = candidate.predict(x_test)
+        mean_oof[test_idx] = float(pixels.iloc[train_idx].LST_C.mean())
+        linear = LinearRegression().fit(pixels.iloc[train_idx][["NDVI"]], pixels.iloc[train_idx].LST_C)
+        ndvi_oof[test_idx] = linear.predict(pixels.iloc[test_idx][["NDVI"]])
+        linear_all = LinearRegression().fit(pixels.iloc[train_idx][features], pixels.iloc[train_idx].LST_C)
+        linear_all_oof[test_idx] = linear_all.predict(pixels.iloc[test_idx][features])
+        booster = GradientBoostingRegressor(
+            n_estimators=150, learning_rate=0.05, max_depth=2,
+            min_samples_leaf=3, random_state=SEED)
+        booster.fit(pixels.iloc[train_idx][features], pixels.iloc[train_idx].LST_C)
+        gradient_boosting_oof[test_idx] = booster.predict(pixels.iloc[test_idx][features])
+        if "ST_QA" in pixels.columns and pixels.ST_QA.notna().all():
+            qa_features = features + ["ST_QA"]
+            qa_model = new_model()
+            qa_model.fit(
+                pixels.iloc[train_idx][qa_features].to_numpy(),
+                pixels.iloc[train_idx].LST_C.to_numpy())
+            with_st_qa_oof[test_idx] = qa_model.predict(
+                pixels.iloc[test_idx][qa_features].to_numpy())
+        fold_count += 1
+    split_rows.append({"block_size_m": block_m, "block_count": int(groups.nunique()),
+        "fold_count": fold_count, "oof_n": int(np.isfinite(oof).sum()),
+        "RF_R2": float(r2_score(pixels.LST_C, oof)), "RF_RMSE_C": rmse(pixels.LST_C, oof)})
+    primary_oof = oof; primary_mean = mean_oof; primary_ndvi = ndvi_oof
+    primary_linear_all = linear_all_oof
+    primary_gradient_boosting = gradient_boosting_oof
+    primary_with_st_qa = with_st_qa_oof
     pd.DataFrame(split_rows).to_csv(args.out / "spatial_block_sensitivity.csv", index=False)
     model = new_model()
     # Refit on all pixel training samples only after cross-validation metrics are locked.
@@ -289,9 +411,9 @@ def main():
     valid = np.all(np.isfinite(stack), axis=0) & (stack[features.index("NDWI")] <= 0.3)
     prediction = np.full(valid.shape, np.nan, dtype="float32")
     flat = stack.reshape(len(features), -1).T
-    valid_flat = valid.ravel()
-    for start in range(0, int(valid_flat.sum()), 25_000):
-        ix = np.flatnonzero(valid_flat)[start:start + 25_000]
+    prediction_indexes = np.flatnonzero(valid.ravel())
+    for start in range(0, len(prediction_indexes), 25_000):
+        ix = prediction_indexes[start:start + 25_000]
         prediction.ravel()[ix] = model.predict(flat[ix]).astype("float32")
     profile = ds.profile.copy(); profile.update(count=1, dtype="float32", nodata=-9999, compress="deflate")
     with rasterio.open(args.out / "prediction.tif", "w", **profile) as dst:
@@ -309,8 +431,8 @@ def main():
         changed[built_idx] = stack[features.index("NDBI")] - changed_ndvi
     changed_pred = np.full(valid.shape, np.nan, dtype="float32")
     changed_flat = changed.reshape(len(features), -1).T
-    for start in range(0, int(valid_flat.sum()), 25_000):
-        ix = np.flatnonzero(valid_flat)[start:start + 25_000]
+    for start in range(0, len(prediction_indexes), 25_000):
+        ix = prediction_indexes[start:start + 25_000]
         changed_pred.ravel()[ix] = model.predict(changed_flat[ix]).astype("float32")
     ndvi_delta = changed_pred - prediction
     delta = ndvi_delta
@@ -334,10 +456,7 @@ def main():
     if "lst_c" in sites and "LST_C" not in sites:
         sites = sites.rename(columns={"lst_c": "LST_C"})
     sensor = pd.read_csv(args.sensor, dtype={"site_id": str})
-    skip_pilot = (sensor.empty or
-                  ("is_example" in sensor and sensor["is_example"].astype(str).str.lower().eq("true").all()) or
-                  "measured_uhi_c" not in sensor or
-                  not pd.to_numeric(sensor.get("measured_uhi_c", pd.Series(dtype=float)), errors="coerce").notna().any())
+    skip_pilot = sensor_examples_only
     if skip_pilot:
         print("No real sensor data supplied. Pilot validation skipped. Pixel-level metrics only.")
         sensor = sensor.iloc[0:0].copy()
