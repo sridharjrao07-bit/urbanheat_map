@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
+import geopandas as gpd
 
 SR_SCALE = 0.0000275
 SR_OFFSET = -0.2
@@ -20,6 +21,13 @@ QA_PIXEL_BITS = {
     "snow": 5,
 }
 QA_PIXEL_REJECT_MASK = sum(1 << bit for bit in QA_PIXEL_BITS.values())
+
+
+def project_boundary_geometry(geometry, boundary_crs, target_crs):
+    """Project one boundary geometry using the CRS declared by its source file."""
+    if boundary_crs is None:
+        raise ValueError("Boundary file must declare a CRS")
+    return gpd.GeoSeries([geometry], crs=boundary_crs).to_crs(target_crs).iloc[0]
 
 
 def scale_surface_reflectance(dn: np.ndarray) -> np.ndarray:

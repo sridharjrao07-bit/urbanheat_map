@@ -24,6 +24,7 @@ try:
         calculate_indices,
         liang_albedo,
         qa_pixel_invalid_mask,
+        project_boundary_geometry,
         scale_landsat_lst_c,
         scale_st_qa_k,
         scale_surface_reflectance,
@@ -34,6 +35,7 @@ except ImportError:
         calculate_indices,
         liang_albedo,
         qa_pixel_invalid_mask,
+        project_boundary_geometry,
         scale_landsat_lst_c,
         scale_st_qa_k,
         scale_surface_reflectance,
@@ -51,11 +53,11 @@ def one_file(folder: Path, pattern: str) -> Path:
     return matches[0]
 
 
-def clipped(path: Path, geom, *, categorical=False):
+def clipped(path: Path, geom, boundary_crs, *, categorical=False):
     with rasterio.open(path) as src:
         if src.crs is None:
             raise ValueError(f"Raster has no CRS: {path}")
-        geom_in_raster = gpd.GeoSeries([geom], crs="EPSG:32643").to_crs(src.crs).iloc[0]
+        geom_in_raster = project_boundary_geometry(geom, boundary_crs, src.crs)
         data, transform_out = mask(src, [mapping(geom_in_raster)], crop=True,
                                    filled=False, all_touched=False)
         values = data[0]
@@ -77,15 +79,18 @@ def main():
     boundary = gpd.read_file(args.boundary)
     if len(boundary) != 1 or not boundary.geometry.iloc[0].is_valid:
         raise ValueError("Boundary must contain exactly one valid dissolved city geometry")
+    if boundary.crs is None:
+        raise ValueError("Boundary file must declare a CRS")
+    boundary_crs = boundary.crs
     geom = boundary.geometry.iloc[0]
 
     st_file = one_file(args.scene_dir, "*_ST_B10.TIF")
     qa_file = one_file(args.scene_dir, "*_QA_PIXEL.TIF")
     stqa_file = one_file(args.scene_dir, "*_ST_QA.TIF")
     # Clip every band to the same AOI. QA_PIXEL uses the ST grid (30 m).
-    st_masked, out_transform, profile, crs = clipped(st_file, geom)
-    qa, qa_transform, _, _ = clipped(qa_file, geom)
-    stqa, stqa_transform, _, _ = clipped(stqa_file, geom)
+    st_masked, out_transform, profile, crs = clipped(st_file, geom, boundary_crs)
+    qa, qa_transform, _, _ = clipped(qa_file, geom, boundary_crs)
+    stqa, stqa_transform, _, _ = clipped(stqa_file, geom, boundary_crs)
     if any(t != out_transform for t in (qa_transform, stqa_transform)):
         raise ValueError("ST_B10, QA_PIXEL and ST_QA must align on the same grid")
     st_dn = st_masked.astype("float32").filled(np.nan)
@@ -98,7 +103,7 @@ def main():
     reflectance = {}
     for band in range(2, 8):
         path = one_file(args.scene_dir, f"*_SR_B{band}.TIF")
-        raw, band_transform, _, _ = clipped(path, geom)
+        raw, band_transform, _, _ = clipped(path, geom, boundary_crs)
         if band_transform != out_transform:
             raise ValueError(f"SR_B{band} does not align to ST_B10 grid")
         reflectance[band] = scale_surface_reflectance(raw.astype("float32").filled(np.nan))

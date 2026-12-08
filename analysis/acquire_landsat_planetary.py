@@ -23,6 +23,7 @@ try:
         calculate_indices,
         liang_albedo,
         qa_pixel_invalid_mask,
+        project_boundary_geometry,
         scale_landsat_lst_c,
         scale_st_qa_k,
         scale_surface_reflectance,
@@ -33,6 +34,7 @@ except ImportError:
         calculate_indices,
         liang_albedo,
         qa_pixel_invalid_mask,
+        project_boundary_geometry,
         scale_landsat_lst_c,
         scale_st_qa_k,
         scale_surface_reflectance,
@@ -80,14 +82,14 @@ def show_candidates(items):
               f"{p.get('landsat:wrs_row',p.get('landsat:wrsrow','?'))}")
 
 
-def read_clip(item, asset_key, geom):
+def read_clip(item, asset_key, geom, boundary_crs):
     # Sign at load time: refresh this asset URL immediately before rasterio.open.
     signed = planetary_computer.sign(item)
     asset = signed.assets[asset_key]
     with rasterio.open(asset.href) as src:
         if src.crs is None:
             raise ValueError(f"Asset has no CRS: {asset.href}")
-        projected = gpd.GeoSeries([geom], crs="EPSG:32643").to_crs(src.crs).iloc[0]
+        projected = project_boundary_geometry(geom, boundary_crs, src.crs)
         # Convert integer source bands to float before filling masked cells with NaN.
         with WarpedVRT(src, crs=src.crs, transform=src.transform,
                        width=src.width, height=src.height, dtype="float32", nodata=np.nan) as vrt:
@@ -102,12 +104,17 @@ def acquire(item, boundary_path: Path, out: Path):
     boundary = gpd.read_file(boundary_path)
     if len(boundary) != 1 or not boundary.geometry.iloc[0].is_valid:
         raise ValueError("Expected exactly one valid dissolved city polygon")
+    if boundary.crs is None:
+        raise ValueError("Boundary file must declare a CRS")
+    boundary_crs = boundary.crs
     geom = boundary.geometry.iloc[0]
     bands, common_transform, profile, scene_crs = {}, None, None, None
     for key, asset_key in ASSET_MAP.items():
         if asset_key not in signed.assets:
             raise KeyError(f"Landsat item is missing required asset {asset_key!r}")
-        arr, transform_out, this_profile, this_crs = read_clip(item, asset_key, geom)
+        arr, transform_out, this_profile, this_crs = read_clip(
+            item, asset_key, geom, boundary_crs
+        )
         if common_transform is None:
             common_transform, profile, scene_crs = transform_out, this_profile, this_crs
         elif arr.shape != bands[ASSETS[0]].shape or transform_out != common_transform or this_crs != scene_crs:
