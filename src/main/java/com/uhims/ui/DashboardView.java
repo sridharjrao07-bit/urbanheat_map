@@ -61,6 +61,8 @@ public class DashboardView {
   private final Label meanUhiValue = new Label("—");
   private final Label hottestValue = new Label("—");
   private final Label baselineValue = new Label("—");
+  private final Label baselineHeading = new Label("PAIRED GREEN BASELINE");
+  private final Label baselineCaption = new Label("mean of green readings paired to urban sites");
   private final HeatSignalDial heatSignalDial = new HeatSignalDial();
   private final List<ParallelTransition> metricAnimations = new ArrayList<>();
   private final List<VBox> metricCards = new ArrayList<>();
@@ -234,8 +236,7 @@ public class DashboardView {
                 metricCard("SITE COVERAGE", coverageValue, "measured sites in scope", "mint"),
                 heatMetricCard(),
                 metricCard("WARMEST SITE", hottestValue, "highest monitored reading", "sun"),
-                metricCard(
-                    "REFERENCE BASELINE", baselineValue, "time-matched green sites", "blue")),
+                metricCard(baselineHeading, baselineValue, baselineCaption, "blue")),
             "metric-row");
     VBox body = Theme.style(new VBox(12, status, metrics, tabs), "dashboard-body");
     VBox.setVgrow(tabs, Priority.ALWAYS);
@@ -269,8 +270,14 @@ public class DashboardView {
 
   private VBox metricCard(String heading, Label value, String caption, String accent) {
     Label title = Theme.style(new Label(heading), "metric-label");
-    Theme.style(value, "metric-value");
     Label detail = Theme.style(new Label(caption), "metric-caption");
+    return metricCard(title, value, detail, accent);
+  }
+
+  private VBox metricCard(Label title, Label value, Label detail, String accent) {
+    Theme.style(title, "metric-label");
+    Theme.style(value, "metric-value");
+    Theme.style(detail, "metric-caption");
     detail.setWrapText(true);
     value.setWrapText(true);
     VBox card = Theme.style(new VBox(8, title, value, detail), "metric-card", accent);
@@ -464,6 +471,9 @@ public class DashboardView {
             loadedDate == null ? date.getValue() : loadedDate,
             slot.getValue(),
             Instant.now());
+    BaselineMetricCopy baselineCopy = baselineMetricCopy(snapshot);
+    baselineHeading.setText(baselineCopy.heading());
+    baselineCaption.setText(baselineCopy.caption());
     coverageValue.setText(snapshot.coverage() + " / " + snapshot.eligibleSites());
     meanUhiValue.setText(
         snapshot.meanUhi() == null ? "Unavailable" : fmt(snapshot.meanUhi()) + " °C");
@@ -523,6 +533,19 @@ public class DashboardView {
               .orElse(null);
     if (toSelect != null) table.getSelectionModel().select(toSelect);
   }
+
+  static BaselineMetricCopy baselineMetricCopy(HeatCalculatorService.Analysis analysis) {
+    if (analysis.meanUhi() != null)
+      return new BaselineMetricCopy(
+          "PAIRED GREEN BASELINE", "mean of green readings paired to urban sites");
+    if (analysis.baseline() != null)
+      return new BaselineMetricCopy(
+          "GREEN REFERENCE MEAN", "reference context; no urban readings to pair");
+    return new BaselineMetricCopy(
+        "PAIRED GREEN BASELINE", "unavailable: no time-matched green reading");
+  }
+
+  record BaselineMetricCopy(String heading, String caption) {}
 
   private void notice(String message) {
     activity.setText(LocalTime.now(HeatCalculatorService.ZONE).withNano(0) + "  " + message);

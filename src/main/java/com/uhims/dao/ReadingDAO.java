@@ -56,10 +56,7 @@ public class ReadingDAO implements ReadingWriter {
     }
   }
 
-  /**
-   * Loads readings for the selected local date and only the most recent prior reading per reference
-   * site.
-   */
+  /** Loads readings in the selected observation date, including its overnight tail to 06:00. */
   public List<HeatCalculatorService.Site> allSites(LocalDate date) throws SQLException {
     LocalDate selected = date == null ? LocalDate.now(ZONE) : date;
     Instant start = selected.atStartOfDay(ZONE).toInstant();
@@ -74,14 +71,7 @@ public class ReadingDAO implements ReadingWriter {
                 FROM public.locations l
                 LEFT JOIN public.temperature_readings r ON r.location_id = l.location_id
                   AND r.recorded_at <= now()
-                  AND (r.recorded_at >= ? AND r.recorded_at < ?
-                    OR (l.is_reference AND r.recorded_at = (
-                      SELECT max(prior.recorded_at)
-                      FROM public.temperature_readings prior
-                      WHERE prior.location_id = l.location_id AND prior.recorded_at < ?
-                        AND prior.source::text <> 'Open-Meteo API'
-                        AND prior.recorded_at <= now()
-                    )))
+                  AND r.recorded_at >= ? AND r.recorded_at < ?
                 WHERE l.archived_at IS NULL
                 ORDER BY l.name, r.recorded_at
                 """;
@@ -91,7 +81,6 @@ public class ReadingDAO implements ReadingWriter {
         PreparedStatement statement = connection.prepareStatement(sql)) {
       statement.setTimestamp(1, Timestamp.from(start));
       statement.setTimestamp(2, Timestamp.from(end));
-      statement.setTimestamp(3, Timestamp.from(start));
       try (ResultSet result = statement.executeQuery()) {
         while (result.next()) {
           long locationId = result.getLong(1);
