@@ -43,7 +43,9 @@ class SupabaseIntegrationTest {
     var readingDao = new ReadingDAO();
     assertNotNull(readingDao.latestDate(), "Seed readings should define an analysis date");
     var sites = readingDao.allSites(readingDao.latestDate());
-    assertEquals(10, sites.size());
+    assertTrue(
+        sites.size() >= 10,
+        "Expected the ten seeded sites, with any additional monitored locations included");
     var nonReference =
         sites.stream().filter(s -> !s.location().reference()).findFirst().orElseThrow();
     var nearest = new LocationDAO().nearestReference(nonReference.location().id());

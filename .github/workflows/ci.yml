@@ -55,7 +55,9 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          # Spotless pins google-java-format 1.30.0, which requires JVM 21+.
+          # The compiler still targets Java 17 via maven.compiler.release.
+          java-version: '21'
           cache: maven
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
