@@ -32,8 +32,6 @@ public record TemperatureReading(
     if (!Double.isFinite(temperatureC) || temperatureC < -10 || temperatureC > 60)
       throw new IllegalArgumentException("Temperature must be between -10 and 60 °C");
     Objects.requireNonNull(recordedAt, "Recorded time is required");
-    if (recordedAt.isAfter(Instant.now()))
-      throw new IllegalArgumentException("Recorded time cannot be in the future");
     Objects.requireNonNull(source, "Reading source is required");
   }
 }

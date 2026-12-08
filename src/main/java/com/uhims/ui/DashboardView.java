@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -377,16 +378,20 @@ public class DashboardView {
                 () -> {
                   if (requestId != loadRequestId) return;
                   slowConnection.stop();
-                  firstDataLoad = false;
-                  if (initializeDate && latest != null && !latest.equals(date.getValue())) {
-                    date.setOnAction(null);
-                    date.setValue(latest);
-                    date.setOnAction(action -> load(true));
+                  try {
+                    firstDataLoad = false;
+                    if (initializeDate && latest != null && !latest.equals(date.getValue())) {
+                      date.setOnAction(null);
+                      date.setValue(latest);
+                      date.setOnAction(action -> load(true));
+                    }
+                    sites = loadedSites;
+                    loadedDate = selectedDate;
+                    analyze();
+                    if (reportActivity) notice("Reloaded readings for " + selectedDate + ".");
+                  } catch (RuntimeException exception) {
+                    reportLoadRuntimeFailure(slowConnection, requestId, reportActivity, exception);
                   }
-                  sites = loadedSites;
-                  loadedDate = selectedDate;
-                  analyze();
-                  if (reportActivity) notice("Reloaded readings for " + selectedDate + ".");
                 });
           } catch (java.sql.SQLException exception) {
             LOGGER.log(Level.WARNING, "Unable to reload dashboard readings", exception);
@@ -412,8 +417,36 @@ public class DashboardView {
                   if (reportActivity)
                     notice("Reload failed. Check the database connection and application log.");
                 });
+          } catch (RuntimeException exception) {
+            Platform.runLater(
+                () ->
+                    reportLoadRuntimeFailure(slowConnection, requestId, reportActivity, exception));
           }
         });
+  }
+
+  private void reportLoadRuntimeFailure(
+      PauseTransition slowConnection,
+      long requestId,
+      boolean reportActivity,
+      RuntimeException failure) {
+    if (requestId != loadRequestId) return;
+    handleRuntimeFailure(
+        slowConnection::stop,
+        exception -> {
+          LOGGER.log(
+              Level.SEVERE, "Unexpected runtime failure while reloading dashboard", exception);
+          status.setText(
+              "Dashboard reload failed unexpectedly. Existing analysis remains available.");
+          if (reportActivity) notice("Reload failed unexpectedly. Check the application log.");
+        },
+        failure);
+  }
+
+  static void handleRuntimeFailure(
+      Runnable stopTimer, Consumer<RuntimeException> reportFailure, RuntimeException failure) {
+    stopTimer.run();
+    reportFailure.accept(failure);
   }
 
   private void analyze() {

@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 class TemperatureReadingTest {
   @Test
-  void acceptsPlausibleValuesAndRejectsImpossibleTemperaturesAndFutureTimes() {
+  void validatesTemperatureButLeavesTimestampPolicyToTheWriteBoundary() {
     Instant now = Instant.now();
     assertDoesNotThrow(() -> new TemperatureReading(1, -10, now, "Manual"));
     assertDoesNotThrow(() -> new TemperatureReading(1, 60, now, "Manual"));
@@ -16,8 +16,6 @@ class TemperatureReadingTest {
         IllegalArgumentException.class, () -> new TemperatureReading(1, -10.01, now, "Manual"));
     assertThrows(
         IllegalArgumentException.class, () -> new TemperatureReading(1, 60.01, now, "Manual"));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new TemperatureReading(1, 25, now.plusSeconds(60), "Manual"));
+    assertDoesNotThrow(() -> new TemperatureReading(1, 25, now.plusSeconds(60), "Manual"));
   }
 }

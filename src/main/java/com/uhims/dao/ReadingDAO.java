@@ -137,6 +137,7 @@ public class ReadingDAO implements ReadingWriter {
 
   @Override
   public int add(TemperatureReading reading) throws SQLException {
+    ReadingWriter.validateForWrite(reading);
     try (Connection connection = connectionProvider.open();
         PreparedStatement statement = connection.prepareStatement(INSERT_READING)) {
       bindReading(statement, reading);
@@ -147,6 +148,7 @@ public class ReadingDAO implements ReadingWriter {
   @Override
   public int addAll(List<TemperatureReading> readings) throws SQLException {
     if (readings.isEmpty()) return 0;
+    readings.forEach(ReadingWriter::validateForWrite);
     try (Connection connection = connectionProvider.open()) {
       connection.setAutoCommit(false);
       try (PreparedStatement statement = connection.prepareStatement(INSERT_READING)) {
