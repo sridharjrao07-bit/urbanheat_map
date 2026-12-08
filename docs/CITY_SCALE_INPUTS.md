@@ -11,4 +11,4 @@ Earth Engine and Drive require an authenticated account and a configured project
 
 Run the RF using pixel-level samples from GEE for fitting. Keep ground sensor observations completely out of fitting and hyperparameter selection. Version the downloaded data, `metrics.json`, input configuration, and package environment with any reported result.
 
-The static browser package is generated as `outputs/offline_demo.html` by `analysis/train_city_lst.py` after valid rasters and site/sensor CSVs exist. It inlines the charts and map PNGs and uses no Java, Supabase, network tiles, or internet connection. The Leaflet integration for the application's local Leaflet library is in `src/main/resources/map/city-scale-overlay.js`.
+The static browser package is generated as `outputs/offline_demo.html` by `analysis/train_city_lst.py` after valid rasters and site/sensor CSVs exist. It inlines the charts and map PNGs and uses no Java, database connection, network tiles, or internet connection. The Leaflet integration for the application's local Leaflet library is in `src/main/resources/map/city-scale-overlay.js`.

@@ -17,18 +17,18 @@ import java.sql.ResultSet;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
-/** Supabase/PostGIS integration checks. Writes are separately opt-in. */
-class SupabaseIntegrationTest {
+/** PostgreSQL/PostGIS integration checks. Writes are separately opt-in. */
+class DatabaseIntegrationTest {
   @Test
   void schemaSeedAdminAndSpatialLookupAreAvailable() throws Exception {
     assumeTrue(
-        Boolean.getBoolean("uhims.supabase.integration"),
-        "Set -Duhims.supabase.integration=true to run against a configured Supabase project");
+        Boolean.getBoolean("uhims.database.integration"),
+        "Set -Duhims.database.integration=true to run against a configured PostgreSQL database");
     assumeTrue(
         Files.isRegularFile(Path.of(".env"))
             || System.getenv("UHIMS_DB_URL") != null
             || System.getenv("SUPABASE_DB_URL") != null,
-        "No local Supabase configuration is present");
+        "No database configuration is present");
     try (var c = DatabaseConnection.open()) {
       assertTrue(
           count(c, "SELECT count(*) FROM public.locations") >= 10,
@@ -94,8 +94,8 @@ class SupabaseIntegrationTest {
   @Test
   void databaseEnforcesRowSecurityAndReadingIntegrityBackstops() throws Exception {
     assumeTrue(
-        Boolean.getBoolean("uhims.supabase.integration"),
-        "Set -Duhims.supabase.integration=true to run against a configured project");
+        Boolean.getBoolean("uhims.database.integration"),
+        "Set -Duhims.database.integration=true to run against a configured PostgreSQL database");
     try (var connection = DatabaseConnection.open()) {
       assertEquals(
           4,

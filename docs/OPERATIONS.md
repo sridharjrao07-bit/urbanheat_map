@@ -93,9 +93,9 @@ The GitHub Actions workflow creates an empty PostGIS database, migrates it throu
 For a local read-only database smoke test after migrations and seed data are loaded:
 
 ```powershell
-mvn -Duhims.supabase.integration=true -Dtest=SupabaseIntegrationTest test
+mvn -Duhims.database.integration=true -Dtest=DatabaseIntegrationTest test
 ```
 
-To include the test that writes and then cleans up temporary data, also pass `-Duhims.integration.write=true`. Never set those flags against an unapproved or production database. Unit tests do not need database credentials.
+To include the test that writes and then cleans up temporary data, also pass `-Duhims.integration.write=true`. The database integration checks require a configured PostgreSQL database with the expected schema, seed locations, readings, and admin user. Never set those flags against an unapproved or production database. Unit tests do not need database credentials.
 
 If a remote connection fails, verify the project is active and test TCP port 5432 to the Session Pooler host with `Test-NetConnection`. A campus firewall may block this port; ask the network administrator about approved access. Check Supabase's current [pausing guide](https://supabase.com/docs/guides/platform/free-project-pausing) and [pricing](https://supabase.com/pricing) before a demo, because service policies can change.

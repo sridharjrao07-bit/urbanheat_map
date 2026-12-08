@@ -110,7 +110,7 @@ jobs:
           ROLLBACK;
           SQL
       - name: Check formatting, run tests, and generate coverage
-        run: mvn -B spotless:check verify -Duhims.supabase.integration=true -Duhims.integration.write=true -Duhims.local.postgis.integration=true
+        run: mvn -B spotless:check verify -Duhims.database.integration=true -Duhims.integration.write=true -Duhims.local.postgis.integration=true
       - name: Upload JaCoCo report
         if: always()
         uses: actions/upload-artifact@v7

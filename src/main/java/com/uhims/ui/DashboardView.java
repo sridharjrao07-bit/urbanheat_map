@@ -361,7 +361,7 @@ public class DashboardView {
         event -> {
           if (requestId == loadRequestId)
             status.setText(
-                "Supabase is slow; "
+                "Database connection is slow; "
                     + (loadedDate == null
                         ? "waiting for the first readings."
                         : "existing analysis for " + loadedDate + " remains visible."));
@@ -410,10 +410,10 @@ public class DashboardView {
                   }
                   status.setText(
                       loadedDate == null
-                          ? "Supabase is unavailable; no offline readings are cached. Check the Session Pooler connection and try again."
+                          ? "Database is unavailable; no offline readings are cached. Check the connection settings and try again."
                           : "Working offline. Showing the last loaded analysis for "
                               + loadedDate
-                              + ". Reloading and data entry require Supabase access.");
+                              + ". Reloading and data entry require a database connection.");
                   if (reportActivity)
                     notice("Reload failed. Check the database connection and application log.");
                 });
