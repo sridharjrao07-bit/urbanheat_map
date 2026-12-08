@@ -557,9 +557,7 @@ def export_offline_demo(out: Path, sites: pd.DataFrame, bounds, effects, metrics
     def data_url(name):
         raw = (out / name).read_bytes()
         return "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
-    data_banner = ("SYNTHETIC SMOKE-TEST RUN — NOT BENGALURU RESULTS. The markers and values below are simulated."
-                   if effects.get("dataset_type") == "synthetic_smoke_test"
-                   else (f"Real Landsat scene {metrics['acquisition']['scene_id']}, acquired {metrics['acquisition']['date']}, cloud {metrics['acquisition']['cloud_cover_percent']}% (user-supplied acquisition log). Ground validation skipped — no field sensor data in this build cycle." if metrics.get("acquisition") else "User-supplied Landsat-labeled archive; scene ID, date, cloud cover, and acquisition source are unverified. Ground validation skipped — no field sensor data in this build cycle."))
+    data_banner = format_acquisition_banner(metrics)
     raster_support_note = (
         "Synthetic source raster uses 1 km cells; the PNG is resampled to the display grid and contains no real thermal detail."
         if effects.get("dataset_type") == "synthetic_smoke_test" else
@@ -572,7 +570,13 @@ def export_offline_demo(out: Path, sites: pd.DataFrame, bounds, effects, metrics
                 "type": row.get("area_type", "Unknown"), "lat": float(row.latitude), "lon": float(row.longitude),
                 "uhi": (float(row.measured_uhi_c) if "measured_uhi_c" in row and pd.notna(row.measured_uhi_c) else None),
                 "example": bool(row.get("is_example", False))})
-    synthetic_summary = "Synthetic smoke-test results are in outputs/metrics.json: RF spatial-holdout R² 0.861 / RMSE 0.774 °C; NDVI-only R² 0.877 / RMSE 0.728 °C; city-mean R² -0.107 / RMSE 2.185 °C. These are synthetic, not Bengaluru results."
+    synthetic_metrics_path = Path(__file__).resolve().parents[1] / "outputs/synthetic/metrics.json"
+    if synthetic_metrics_path.is_file():
+        synthetic_metrics = json.loads(synthetic_metrics_path.read_text(encoding="utf-8"))
+        synthetic_summary = (f"{format_metric_summary(synthetic_metrics, 'Synthetic smoke-test')} "
+                             "Synthetic only; not Bengaluru results.")
+    else:
+        synthetic_summary = "Synthetic metrics unavailable; no synthetic metrics.json was found."
     sensor_limitation_text = "Ground validation: pipeline wired and tested on synthetic held-out sites. No field sensor data was collected in this build cycle. The 10-site comparison slot accepts real measurements via analysis/sensor_measurements.csv; the field campaign is the immediate next step."
     methodology_limitations = [
         "City heterogeneity, sensor mismatch, clouds, seasonal composition, and proxy limitations mean modest RF R² (approximately 0.55–0.64 is a planning expectation, not a project result) is plausible and should be reported without smoothing away error.",
@@ -590,10 +594,40 @@ def export_offline_demo(out: Path, sites: pd.DataFrame, bounds, effects, metrics
 <header><h1>Bengaluru urban heat — pilot</h1><small>Offline static export. Raster and chart assets embedded; no Java, Supabase, map tiles, or network required.</small></header>
 <div class="notice">{data_banner}<br>Satellite-derived surface = spatial context. Example site coordinates are not ground measurements. Not a substitute for field measurement.</div>
 <main><section><h2>Surface context</h2><label>Opacity <input id="opacity" type="range" min="0" max="100" value="85"></label><div id="map"></div><small>{raster_support_note} Geographic bounds: {bounds[1]:.4f}°N, {bounds[0]:.4f}°E to {bounds[3]:.4f}°N, {bounds[2]:.4f}°E</small></section>
-<section><h2>Pilot validation</h2><img style="width:100%" src="{data_url('pilot_scatter.png')}"><p>Feature importance — model attribution, not causal</p><img style="width:100%" src="{data_url('feature_importance.png')}"><p>Additive NDVI +0.10 model sensitivity, not a cooling forecast: ΔLST {effects['mean_predicted_delta_C']:.2f} °C</p><img style="width:100%" src="{data_url('scenario_ndvi_plus0_10.png')}"><div id="site-list"></div><details><summary>Synthetic smoke test</summary><p>{synthetic_summary}</p></details><details><summary>Limitations</summary><ul>{limitations_html}</ul></details></section></main>
+<section><h2>Model metrics</h2><p>{escape(format_metric_summary(metrics, 'Current pipeline run'))} Spatial holdout measures same-scene raster reconstruction, not independent field validation.</p><h2>Pilot validation</h2><img style="width:100%" src="{data_url('pilot_scatter.png')}"><p>Feature importance — model attribution, not causal</p><img style="width:100%" src="{data_url('feature_importance.png')}"><p>Additive NDVI +0.10 model sensitivity, not a cooling forecast: ΔLST {effects['mean_predicted_delta_C']:.2f} °C</p><img style="width:100%" src="{data_url('scenario_ndvi_plus0_10.png')}"><div id="site-list"></div><details><summary>Synthetic smoke test</summary><p>{synthetic_summary}</p></details><details><summary>Limitations</summary><ul>{limitations_html}</ul></details></section></main>
 <script>{leaflet_js}</script><script>const bounds=[[{bounds[1]},{bounds[0]}],[{bounds[3]},{bounds[2]}]];const map=L.map('map',{{zoomControl:true,attributionControl:false}}).fitBounds(bounds);const predicted=L.imageOverlay("{data_url('prediction.png')}",bounds,{{opacity:.85}});const landsat=L.imageOverlay("{data_url('bengaluru_lst_c.png')}",bounds,{{opacity:.85}});const ground=L.featureGroup();const pts={json.dumps(points)};for(const p of pts){{const marker=L.circleMarker([p.lat,p.lon],{{radius:6,color:'#102b2a',weight:2,fillColor:'#20d4b3',fillOpacity:1}});const tip=document.createElement('span');tip.textContent=p.uhi===null?`${{p.name}} | Example location; no field measurement | Area type: ${{p.type}}`:`${{p.name}} | Measured UHI: ${{p.uhi.toFixed(2)}} °C | Area type: ${{p.type}}`;marker.bindTooltip(tip).addTo(ground)}}L.control.layers(null,{{'Modeled LST (RF)':predicted,'Satellite LST':landsat,'Example site coordinates (not field measurements)':ground}},{{collapsed:false}}).addTo(map);const legend=L.control({{position:'bottomright'}});legend.onAdd=()=>{{const d=L.DomUtil.create('div');d.style.cssText='background:white;padding:8px;font:12px system-ui';d.innerHTML='<div>Surface temperature (°C)</div><div style="width:170px;height:10px;background:linear-gradient(90deg,#313695,#74add1,#ffffbf,#f46d43,#a50026)"></div><div style="display:flex;justify-content:space-between"><span>20</span><span>45</span></div>';return d}};legend.addTo(map);const disclaimer=L.control({{position:'bottomleft'}});disclaimer.onAdd=()=>{{const d=L.DomUtil.create('div');d.style.cssText='max-width:430px;background:#fff;padding:8px;font:13px system-ui';d.textContent='Satellite-derived surface is spatial context. Site markers are examples; no field measurements were collected.';return d}};disclaimer.addTo(map);predicted.addTo(map);ground.addTo(map);document.getElementById('opacity').oninput=e=>{{predicted.setOpacity(e.target.value/100);landsat.setOpacity(e.target.value/100)}};const list=document.getElementById('site-list');const heading=document.createElement('h3');heading.textContent='Example site coordinates (no field measurements)';list.appendChild(heading);for(const p of pts){{const line=document.createElement('p');line.textContent=`${{p.name}} — ${{p.type}} — example coordinate; no measured UHI`;list.appendChild(line)}}</script>'''
     repo_root = Path(__file__).resolve().parents[1]
     demo_path = repo_root / "outputs/offline_demo.html" if out.resolve() == (repo_root / "outputs/real").resolve() else out / "offline_demo.html"
     demo_path.write_text(html, encoding="utf-8")
+def format_metric_summary(metrics: dict, label: str) -> str:
+    """Format comparable scores from a pipeline metrics.json payload."""
+    return (
+        f"{label}: RF spatial-holdout R² {metrics['spatial_holdout_R2']:.3f} / "
+        f"RMSE {metrics['spatial_holdout_RMSE_C']:.3f} °C; NDVI-only R² "
+        f"{metrics['NDVI_only_linear_baseline_R2']:.3f} / RMSE "
+        f"{metrics['NDVI_only_linear_baseline_RMSE_C']:.3f} °C; city-mean R² "
+        f"{metrics['city_mean_baseline_R2']:.3f} / RMSE "
+        f"{metrics['city_mean_baseline_RMSE_C']:.3f} °C."
+    )
+
+
+def format_acquisition_banner(metrics: dict) -> str:
+    """Render acquisition metadata without assuming optional fields exist."""
+    if metrics.get("dataset_type") == "synthetic_smoke_test":
+        return "SYNTHETIC SMOKE-TEST RUN — NOT BENGALURU RESULTS. The markers and values below are simulated."
+    acquisition = metrics.get("acquisition")
+    if not isinstance(acquisition, dict) or not acquisition:
+        return ("User-supplied Landsat-labeled archive; scene ID, date, cloud cover, and acquisition source "
+                "are unverified. Ground validation skipped — no field sensor data in this build cycle.")
+    scene_id = acquisition.get("scene_id") or "scene ID unavailable"
+    date = acquisition.get("date") or "date unavailable"
+    cloud = acquisition.get("cloud_cover_percent")
+    cloud_text = f"{cloud}%" if cloud is not None else "cloud cover unavailable"
+    missing = any(acquisition.get(key) is None for key in ("scene_id", "date", "cloud_cover_percent"))
+    provenance = " (incomplete supplied acquisition metadata)" if missing else " (user-supplied acquisition log)"
+    return (f"Real Landsat scene {scene_id}, acquired {date}, {cloud_text}{provenance}. "
+            "Ground validation skipped — no field sensor data in this build cycle.")
+
+
 if __name__ == "__main__":
     main()
