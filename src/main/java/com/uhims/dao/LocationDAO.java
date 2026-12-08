@@ -81,7 +81,7 @@ public class LocationDAO {
         result.getDouble(11));
   }
 
-  public void save(Location location) throws SQLException {
+  public int save(Location location) throws SQLException {
     location.validate();
     boolean insert = location.id() == 0;
     String sql =
@@ -110,7 +110,7 @@ public class LocationDAO {
       statement.setDouble(9, location.roadCoverage());
       statement.setDouble(10, location.traffic());
       if (!insert) statement.setLong(11, location.id());
-      statement.executeUpdate();
+      return statement.executeUpdate();
     }
   }
 

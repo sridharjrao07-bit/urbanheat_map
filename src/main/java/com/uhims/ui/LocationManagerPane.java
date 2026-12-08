@@ -243,8 +243,17 @@ public class LocationManagerPane extends VBox {
                 UiExecutor.execute(
                     () -> {
                       try {
-                        dao.save(location);
-                        load();
+                        int updatedRows = dao.save(location);
+                        if (location.id() != 0 && updatedRows == 0) {
+                          Platform.runLater(
+                              () ->
+                                  new Alert(
+                                          Alert.AlertType.WARNING,
+                                          "This location no longer exists or has been archived. Reload locations before editing.")
+                                      .show());
+                        } else {
+                          load();
+                        }
                       } catch (java.sql.SQLException exception) {
                         LOGGER.log(Level.WARNING, "Unable to save location", exception);
                         Platform.runLater(
