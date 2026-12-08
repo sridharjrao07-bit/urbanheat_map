@@ -1,0 +1,31 @@
+# Repository Fix Backlog
+
+One task is completed per iteration. Evidence records the exact verification performed.
+
+| ID | Status | Evidence |
+|---|---|---|
+| F1 | DONE | Added `planetary-computer==1.0.0` and `pystac-client==0.9.1`. Clean-venv `pip install -i https://mirrors.aliyun.com/pypi/simple/ --trusted-host mirrors.aliyun.com -r analysis/requirements.txt`: success; `pip check`: “No broken requirements found”; STAC import check: PASS; Python unittest command: 3 tests, OK. |
+| F2 | TODO | Centralize Landsat scale factors, QA masks, indices, Liang albedo, and built_intensity; unit tests pending. |
+| F3 | TODO | Read boundary CRS from input in both acquisition scripts; 4326/32643 tests pending. |
+| F4 | TODO | Add minimum valid-coverage threshold to raster aggregation; sparse-cell test pending. |
+| F5 | TODO | Validate training inputs before side effects and make both invocation forms work; tests pending. |
+| F6 | TODO | Derive demo numbers from metrics and guard missing acquisition keys; command checks pending. |
+| F7 | TODO | Move future-time validation to write boundaries and stop DashboardView timer on runtime errors; tests pending. |
+| F8 | TODO | Handle null DatePicker and runtime errors in CollectionPane.save(); tests pending. |
+| F9 | TODO | Check LocationDAO update count and report not-found/archived; test pending. |
+| F10 | TODO | Use neutral database wording and rename Supabase integration flag/test; update CI and docs. |
+| F11 | TODO | Correct README PDF claim and PROGRESS T13 note; update R² wording only after M1. |
+| F12 | TODO | Align baseline label with paired urban readings; remove unused reference subquery only if behavior test passes. |
+| S1 | TODO | DECISION: choose auth architecture A, B, or C; requires user decision. |
+| S2 | TODO | Revoke desktop-role access to users.password_hash and verify login; add CI check. |
+| S3 | TODO | Add actor to audit_log and test create/update/archive attribution. |
+| S4 | TODO | DECISION: choose append-only reading correction schema; then implement UI and audit. |
+| S5 | TODO | Add analyst provisioning CLI with password policy and tests. |
+| S6 | TODO | Replace jBCrypt with maintained password hashing and legacy hash rehash support. |
+| M1 | TODO | Add repeated spatial-CV stability analysis and confidence intervals; update headline claims only when supported. |
+| M2 | TODO | Decide/report built_intensity treatment and use grouped permutation model attribution. |
+| M3 | TODO | Add optional ST_QA masking and sensitivity report. |
+| M4 | TODO | Offer raster-derived land-cover values as suggestions in Location editor, never automatic updates. |
+| T1 | TODO | Add Dependabot ecosystems, Python CodeQL, pinned Action SHAs, and Ruff CI. |
+| T2 | TODO | Raise JaCoCo thresholds after adding the specified service/UI tests. |
+| T3 | TODO | DECISION: relocate history docs and choose binary asset strategy; do not delete data without approval. |

@@ -7,3 +7,5 @@ geopandas==1.2.1
 pyproj==3.8.0
 shapely==2.2.0
 scipy==1.18.1
+planetary-computer==1.0.0
+pystac-client==0.9.1
