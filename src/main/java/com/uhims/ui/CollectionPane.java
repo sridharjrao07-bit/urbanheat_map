@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javafx.application.Platform;
@@ -103,7 +104,7 @@ public class CollectionPane extends VBox {
     try {
       Location selected = location.getValue();
       if (selected == null) throw new IllegalArgumentException("Select a location");
-      LocalDateTime local = LocalDateTime.of(date.getValue(), LocalTime.parse(time.getText()));
+      LocalDateTime local = manualReadingDateTime(date.getValue(), time.getText());
       double value = Double.parseDouble(temperature.getText());
       TemperatureReading reading =
           new TemperatureReading(
@@ -127,11 +128,33 @@ public class CollectionPane extends VBox {
                   () ->
                       status.setText(
                           "Reading could not be saved. Check the database and selected date/time."));
+            } catch (RuntimeException exception) {
+              Platform.runLater(
+                  () ->
+                      handleRuntimeSaveFailure(
+                          exception,
+                          failure ->
+                              LOGGER.log(
+                                  Level.SEVERE, "Unexpected error saving manual reading", failure),
+                          status::setText));
             }
           });
     } catch (java.time.DateTimeException | IllegalArgumentException exception) {
       status.setText("Enter a valid location, date, local time, and temperature.");
     }
+  }
+
+  static LocalDateTime manualReadingDateTime(LocalDate selectedDate, String localTime) {
+    if (selectedDate == null) throw new IllegalArgumentException("Select a date");
+    return LocalDateTime.of(selectedDate, LocalTime.parse(localTime));
+  }
+
+  static void handleRuntimeSaveFailure(
+      RuntimeException failure,
+      Consumer<RuntimeException> logFailure,
+      Consumer<String> updateStatus) {
+    logFailure.accept(failure);
+    updateStatus.accept("Reading could not be saved because of an unexpected error.");
   }
 
   private void importCsv() {
