@@ -5,7 +5,7 @@ One task is completed per iteration. Evidence records the exact verification per
 | ID | Status | Evidence |
 |---|---|---|
 | F1 | DONE | Added `planetary-computer==1.0.0` and `pystac-client==0.9.1`. Clean-venv `pip install -i https://mirrors.aliyun.com/pypi/simple/ --trusted-host mirrors.aliyun.com -r analysis/requirements.txt`: success; `pip check`: “No broken requirements found”; STAC import check: PASS; Python unittest command: 3 tests, OK. |
-| F2 | TODO | Centralize Landsat scale factors, QA masks, indices, Liang albedo, and built_intensity; unit tests pending. |
+| F2 | DONE | Added `analysis/landsat_common.py`; both Landsat scripts use its shared SR/ST/ST_QA scales, bits 0–5 mask, indices, Liang albedo, and built_intensity. `python -m unittest discover -s analysis/tests -t . -v`: 10 tests, OK; direct and `-m` `--help` checks for both scripts: all exit 0. |
 | F3 | TODO | Read boundary CRS from input in both acquisition scripts; 4326/32643 tests pending. |
 | F4 | TODO | Add minimum valid-coverage threshold to raster aggregation; sparse-cell test pending. |
 | F5 | TODO | Validate training inputs before side effects and make both invocation forms work; tests pending. |

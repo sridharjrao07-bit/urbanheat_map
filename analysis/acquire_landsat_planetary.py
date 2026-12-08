@@ -17,6 +17,27 @@ from rasterio.warp import transform as warp_transform
 from rasterio.vrt import WarpedVRT
 from shapely.geometry import mapping
 
+try:
+    from .landsat_common import (
+        calculate_built_intensity,
+        calculate_indices,
+        liang_albedo,
+        qa_pixel_invalid_mask,
+        scale_landsat_lst_c,
+        scale_st_qa_k,
+        scale_surface_reflectance,
+    )
+except ImportError:
+    from landsat_common import (
+        calculate_built_intensity,
+        calculate_indices,
+        liang_albedo,
+        qa_pixel_invalid_mask,
+        scale_landsat_lst_c,
+        scale_st_qa_k,
+        scale_surface_reflectance,
+    )
+
 SEED = 20261202
 STAC = "https://planetarycomputer.microsoft.com/api/stac/v1"
 COLLECTION = "landsat-c2-l2"
@@ -75,11 +96,6 @@ def read_clip(item, asset_key, geom):
             return data[0].astype("float32"), out_transform, vrt.profile.copy(), src.crs
 
 
-def ratio(a, b):
-    return np.divide(a-b, a+b, out=np.full_like(a, np.nan, dtype="float32"),
-                     where=np.isfinite(a+b) & (np.abs(a+b) > 1e-8))
-
-
 def acquire(item, boundary_path: Path, out: Path):
     # Sign the full item afresh immediately before loading assets.
     signed = planetary_computer.sign(item)
@@ -99,22 +115,18 @@ def acquire(item, boundary_path: Path, out: Path):
         bands[key] = arr
         print(f"{asset_key}: shape={arr.shape}, CRS={this_crs}")
 
-    sr = {name: bands[name] * 2.75e-5 - 0.2 for name in REFLECTANCE_BANDS}
+    sr = {name: scale_surface_reflectance(bands[name]) for name in REFLECTANCE_BANDS}
     b2, b3, b4, b5, b6, b7 = (sr[f"SR_B{i}"] for i in range(2, 8))
-    ndvi = ratio(b5, b4)
-    ndbi = ratio(b6, b5)
-    ndwi = ratio(b3, b5)
-    albedo = .356*b2 + .130*b4 + .373*b5 + .085*b6 + .072*b7 - .0018
-    built = ndbi - ndvi
-    st_qa = bands["ST_QA"] * .01
-    lst_c = bands["ST_B10"] * .00341802 + 149.0 - 273.15
+    indices = calculate_indices(red=b4, green=b3, nir=b5, swir1=b6)
+    ndvi, ndbi, ndwi = indices["NDVI"], indices["NDBI"], indices["NDWI"]
+    albedo = liang_albedo(blue=b2, red=b4, nir=b5, swir1=b6, swir2=b7)
+    built = calculate_built_intensity(ndbi, ndvi)
+    st_qa = scale_st_qa_k(bands["ST_QA"])
+    lst_c = scale_landsat_lst_c(bands["ST_B10"])
     qa_raw = bands["QA_PIXEL"]
-    qa_valid = np.isfinite(qa_raw)
-    qa = np.nan_to_num(qa_raw, nan=0.0).astype("uint16")
-    cloud = ((qa & (1 << 1)) != 0) | ((qa & (1 << 3)) != 0) | \
-            ((qa & (1 << 4)) != 0) | ((qa & (1 << 5)) != 0)
+    qa_invalid = qa_pixel_invalid_mask(qa_raw)
     predictors = np.stack([ndvi, ndbi, ndwi, albedo, built, st_qa]).astype("float32")
-    valid = qa_valid & ~cloud & np.isfinite(lst_c) & np.all(np.isfinite(predictors), axis=0)
+    valid = ~qa_invalid & np.isfinite(lst_c) & np.all(np.isfinite(predictors), axis=0)
     lst_c = np.where(valid, lst_c, np.nan).astype("float32")
     predictors = np.where(valid[None, ...], predictors, np.nan).astype("float32")
 

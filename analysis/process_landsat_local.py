@@ -18,6 +18,27 @@ from rasterio.mask import mask
 from rasterio.warp import transform
 from shapely.geometry import mapping
 
+try:
+    from .landsat_common import (
+        calculate_built_intensity,
+        calculate_indices,
+        liang_albedo,
+        qa_pixel_invalid_mask,
+        scale_landsat_lst_c,
+        scale_st_qa_k,
+        scale_surface_reflectance,
+    )
+except ImportError:
+    from landsat_common import (
+        calculate_built_intensity,
+        calculate_indices,
+        liang_albedo,
+        qa_pixel_invalid_mask,
+        scale_landsat_lst_c,
+        scale_st_qa_k,
+        scale_surface_reflectance,
+    )
+
 SEED = 20261202
 FEATURES = ["NDVI", "NDBI", "NDWI", "albedo", "built_intensity",
             "SR_B2", "SR_B3", "SR_B4", "SR_B5", "SR_B6", "SR_B7"]
@@ -68,13 +89,11 @@ def main():
     if any(t != out_transform for t in (qa_transform, stqa_transform)):
         raise ValueError("ST_B10, QA_PIXEL and ST_QA must align on the same grid")
     st_dn = st_masked.astype("float32").filled(np.nan)
-    qa = np.asarray(qa, dtype="uint16")
-    qa_mask = ((qa & (1 << 0)) != 0) | ((qa & (1 << 1)) != 0) | ((qa & (1 << 2)) != 0) | \
-              ((qa & (1 << 3)) != 0) | ((qa & (1 << 4)) != 0) | ((qa & (1 << 5)) != 0)
+    qa_mask = qa_pixel_invalid_mask(np.ma.filled(qa, 0)) | np.ma.getmaskarray(qa)
     valid = np.isfinite(st_dn) & ~np.ma.getmaskarray(st_masked) & ~qa_mask
-    lst_c = st_dn * 0.00341802 + 149.0 - 273.15
+    lst_c = scale_landsat_lst_c(st_dn)
     # ST_QA is retained as a temperature uncertainty layer in Kelvin.
-    uncertainty_k = stqa.astype("float32").filled(np.nan) * 0.01
+    uncertainty_k = scale_st_qa_k(stqa.astype("float32").filled(np.nan))
 
     reflectance = {}
     for band in range(2, 8):
@@ -82,18 +101,14 @@ def main():
         raw, band_transform, _, _ = clipped(path, geom)
         if band_transform != out_transform:
             raise ValueError(f"SR_B{band} does not align to ST_B10 grid")
-        reflectance[band] = raw.astype("float32").filled(np.nan) * 2.75e-5 - 0.2
+        reflectance[band] = scale_surface_reflectance(raw.astype("float32").filled(np.nan))
         valid &= np.isfinite(reflectance[band]) & ~np.ma.getmaskarray(raw)
     b2, b3, b4, b5, b6, b7 = (reflectance[i] for i in range(2, 8))
 
-    def ratio(num, den):
-        return np.divide(num, den, out=np.full_like(num, np.nan), where=np.abs(den) > 1e-8)
-    ndvi = ratio(b5 - b4, b5 + b4)
-    ndbi = ratio(b6 - b5, b6 + b5)
-    ndwi = ratio(b3 - b5, b3 + b5)
-    # Canonical Liang OLI coefficients: blue, red, NIR, SWIR1, SWIR2.
-    albedo = .356*b2 + .130*b4 + .373*b5 + .085*b6 + .072*b7 - .0018
-    built = ndbi - ndvi
+    indices = calculate_indices(red=b4, green=b3, nir=b5, swir1=b6)
+    ndvi, ndbi, ndwi = indices["NDVI"], indices["NDBI"], indices["NDWI"]
+    albedo = liang_albedo(blue=b2, red=b4, nir=b5, swir1=b6, swir2=b7)
+    built = calculate_built_intensity(ndbi, ndvi)
     layers = [ndvi, ndbi, ndwi, albedo, built, b2, b3, b4, b5, b6, b7]
     predictors = np.stack(layers).astype("float32")
     valid &= np.all(np.isfinite(predictors), axis=0)
