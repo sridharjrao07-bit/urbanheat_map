@@ -61,40 +61,67 @@ jobs:
           cache: maven
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
-      - name: Create isolated migration databases and desktop role
+      - name: Emulate Supabase roles and permissive defaults
         run: |
-          PGPASSWORD=uhims psql -h localhost -U uhims -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE uhims_app_test LOGIN PASSWORD 'uhims'; CREATE ROLE uhims_denied_test NOLOGIN"
+          PGPASSWORD=uhims psql -h localhost -U uhims -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE uhims_app NOLOGIN;
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN;
+          ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+          ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+          ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;
+          SQL
           PGPASSWORD=uhims createdb -h localhost -U uhims uhims_fresh
           PGPASSWORD=uhims createdb -h localhost -U uhims uhims_upgrade
-      - name: Migrate clean database and upgrade from version 6
+      - name: Migrate clean database and upgrade from version 10
         run: |
-          mvn -B flyway:migrate -Dflyway.url=jdbc:postgresql://localhost:5432/uhims_fresh -Dflyway.user=uhims -Dflyway.password=uhims -Dflyway.placeholders.desktopRole=uhims_app_test
-          mvn -B flyway:migrate -Dflyway.url=jdbc:postgresql://localhost:5432/uhims_upgrade -Dflyway.user=uhims -Dflyway.password=uhims -Dflyway.target=6 -Dflyway.placeholders.desktopRole=uhims_app_test
+          mvn -B flyway:migrate -Dflyway.url=jdbc:postgresql://localhost:5432/uhims_fresh -Dflyway.user=uhims -Dflyway.password=uhims -Dflyway.placeholders.desktopRole=uhims_app
+          mvn -B flyway:migrate -Dflyway.url=jdbc:postgresql://localhost:5432/uhims_upgrade -Dflyway.user=uhims -Dflyway.password=uhims -Dflyway.target=10 -Dflyway.placeholders.desktopRole=uhims_app
           PGPASSWORD=uhims psql -h localhost -U uhims -d uhims_upgrade -v ON_ERROR_STOP=1 -f seed.sql
-          mvn -B flyway:migrate -Dflyway.url=jdbc:postgresql://localhost:5432/uhims_upgrade -Dflyway.user=uhims -Dflyway.password=uhims -Dflyway.placeholders.desktopRole=uhims_app_test
+          mvn -B flyway:migrate -Dflyway.url=jdbc:postgresql://localhost:5432/uhims_upgrade -Dflyway.user=uhims -Dflyway.password=uhims -Dflyway.placeholders.desktopRole=uhims_app
+          PGPASSWORD=uhims psql -h localhost -U uhims -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE uhims_app_test LOGIN PASSWORD 'uhims' IN ROLE uhims_admin"
           for database in uhims_fresh uhims_upgrade; do
             PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -v ON_ERROR_STOP=1 -f seed.sql
-            PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -v ON_ERROR_STOP=1 -c "INSERT INTO public.users(username,password_hash,role) VALUES ('ci-admin','test-only-hash','admin') ON CONFLICT (username) DO NOTHING; GRANT USAGE ON SCHEMA public, extensions TO uhims_app_test; GRANT SELECT ON public.users TO uhims_app_test; GRANT SELECT, INSERT, UPDATE ON public.locations TO uhims_app_test; GRANT SELECT, INSERT ON public.temperature_readings TO uhims_app_test; GRANT SELECT, INSERT ON public.analysis_reports TO uhims_app_test; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO uhims_app_test; GRANT USAGE ON SCHEMA public TO uhims_denied_test; GRANT SELECT ON public.locations TO uhims_denied_test"
-            migration_count=$(PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -tAc "SELECT count(*) FROM public.flyway_schema_history WHERE success AND version = '10'")
+            migration_count=$(PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -tAc "SELECT count(*) FROM public.flyway_schema_history WHERE success AND version = '11'")
             test "$migration_count" = "1"
           done
-      - name: Verify table-scoped RLS policies
+      - name: Verify role grants and table-scoped RLS policies
         run: |
           PGPASSWORD=uhims psql -h localhost -U uhims -d uhims_upgrade -v ON_ERROR_STOP=1 <<'SQL'
           SET ROLE uhims_app_test;
           DO $body$
           BEGIN
             IF (SELECT count(*) FROM public.locations) <> 10 THEN
-              RAISE EXCEPTION 'Desktop role did not see the seeded locations';
+              RAISE EXCEPTION 'Admin group member did not see the seeded locations';
+            END IF;
+            IF NOT pg_has_role(current_user, 'uhims_admin', 'MEMBER') THEN
+              RAISE EXCEPTION 'Test login is not an admin group member';
+            END IF;
+            IF has_table_privilege('anon', 'public.locations', 'SELECT')
+               OR has_table_privilege('authenticated', 'public.locations', 'SELECT') THEN
+              RAISE EXCEPTION 'Data API roles unexpectedly have table access';
+            END IF;
+            IF has_table_privilege('uhims_app', 'public.locations', 'SELECT') THEN
+              RAISE EXCEPTION 'Legacy app role unexpectedly has table access';
+            END IF;
+            IF has_table_privilege(current_user, 'public.temperature_readings', 'UPDATE')
+               OR has_table_privilege(current_user, 'public.temperature_readings', 'DELETE') THEN
+              RAISE EXCEPTION 'Admin group unexpectedly mutates readings';
             END IF;
           END
           $body$;
           RESET ROLE;
-          SET ROLE uhims_denied_test;
+          SET ROLE uhims_analyst;
           DO $body$
           BEGIN
-            IF (SELECT count(*) FROM public.locations) <> 0 THEN
-              RAISE EXCEPTION 'Untrusted role unexpectedly saw locations';
+            IF (SELECT count(*) FROM public.locations) <> 10 THEN
+              RAISE EXCEPTION 'Analyst group did not read locations';
+            END IF;
+            IF has_table_privilege(current_user, 'public.locations', 'INSERT')
+               OR has_table_privilege(current_user, 'public.temperature_readings', 'INSERT')
+               OR has_table_privilege(current_user, 'public.audit_log', 'SELECT') THEN
+              RAISE EXCEPTION 'Analyst group unexpectedly has write/audit access';
             END IF;
           END
           $body$;
@@ -103,6 +130,10 @@ jobs:
           PGPASSWORD=uhims psql -h localhost -U uhims -d uhims_upgrade -v ON_ERROR_STOP=1 <<'SQL'
           BEGIN;
           SET ROLE uhims_app_test;
+          INSERT INTO public.locations(
+            code,name,latitude,longitude,area_type,is_reference,
+            vegetation_pct,built_up_pct,road_coverage_pct,traffic_density
+          ) VALUES ('ci-role-check','CI role check',12.97,77.59,'Green/Reference',TRUE,10,10,1,1);
           INSERT INTO public.temperature_readings(location_id,temperature_c,recorded_at,time_slot,source)
           SELECT location_id,25,now(),'Afternoon','Manual' FROM public.locations WHERE is_reference LIMIT 1;
           INSERT INTO public.analysis_reports(selected_date,selected_slot,baseline_provenance,site_coverage)

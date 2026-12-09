@@ -11,29 +11,22 @@ Bengaluru Urban Heat Monitor is a JavaFX desktop application for comparing tempe
 
 ## Quick start
 
-Requirements: Java 17+, Maven 3.9+, and Docker Compose.
+Requirements: Java 17+, Maven 3.9+, and Docker Compose. The database security
+migration is in progress: V11 now disables the shared `uhims_app` login. The
+JavaFX authentication flow has not yet been migrated to per-user database
+roles, so do not launch the desktop app against a database migrated through
+V11 or connect it with the database owner. S2 completes that login change.
 
-1. Copy `.env.example` to `.env` and replace the owner/app password placeholders. Keep `UHIMS_DB_PASSWORD` equal to `UHIMS_APP_DB_PASSWORD`; retain separate owner credentials for migrations and `--create-admin`.
-2. Start local PostGIS. Compose applies Flyway migrations and loads illustrative seed rows.
+To start the local PostGIS database for migration and role checks, copy
+`.env.example`, set a unique owner password, and run:
 
-   ```powershell
-   Copy-Item .env.example .env
-   docker compose up -d
-   ```
+```powershell
+Copy-Item .env.example .env
+docker compose up -d
+```
 
-3. Create the first local administrator interactively. There is no default admin password.
-
-   ```powershell
-   mvn -B javafx:run "-Djavafx.args=--create-admin"
-   ```
-
-4. Launch the app.
-
-   ```powershell
-   mvn javafx:run
-   ```
-
-See [docs/OPERATIONS.md](docs/OPERATIONS.md) for remote database setup, migration adoption, data collection, and verification commands.
+Compose applies Flyway migrations and loads illustrative seed rows. See
+[docs/OPERATIONS.md](docs/OPERATIONS.md) for migration and verification details.
 
 ## What makes the monitor different
 

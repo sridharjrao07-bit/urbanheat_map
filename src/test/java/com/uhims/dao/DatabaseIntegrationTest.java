@@ -36,9 +36,6 @@ class DatabaseIntegrationTest {
       assertTrue(
           count(c, "SELECT count(*) FROM public.temperature_readings") >= 30,
           "Expected the illustrative sample readings");
-      assertTrue(
-          count(c, "SELECT count(*) FROM public.users WHERE role='admin'") >= 1,
-          "Provision an admin user before login");
     }
     var readingDao = new ReadingDAO();
     assertNotNull(readingDao.latestDate(), "Seed readings should define an analysis date");
@@ -98,12 +95,12 @@ class DatabaseIntegrationTest {
         "Set -Duhims.database.integration=true to run against a configured PostgreSQL database");
     try (var connection = DatabaseConnection.open()) {
       assertEquals(
-          4,
+          5,
           count(
               connection,
               "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
                   + "WHERE n.nspname='public' AND c.relname IN "
-                  + "('users','locations','temperature_readings','analysis_reports') "
+                  + "('users','locations','temperature_readings','analysis_reports','audit_log') "
                   + "AND c.relrowsecurity"));
       assertEquals(
           2,
@@ -137,6 +134,175 @@ class DatabaseIntegrationTest {
         statement.setTimestamp(2, java.sql.Timestamp.from(Instant.now().plusSeconds(3600)));
         assertThrows(java.sql.SQLException.class, statement::executeUpdate);
       }
+    }
+  }
+
+  @Test
+  void groupRolesEnforceSupabasePrivilegeBoundaries() throws Exception {
+    assumeTrue(
+        Boolean.getBoolean("uhims.database.integration"),
+        "Set -Duhims.database.integration=true to run against a configured PostgreSQL database");
+    try (var connection = DatabaseConnection.open()) {
+      assertTrue(
+          queryBoolean(connection, "SELECT pg_has_role(session_user, 'uhims_admin', 'MEMBER')"),
+          "The configured integration login must belong to uhims_admin");
+      assertTrue(
+          queryBoolean(connection, "SELECT pg_has_role('uhims_admin', 'uhims_analyst', 'MEMBER')"),
+          "Admins inherit the analyst read group");
+
+      for (String role : new String[] {"anon", "authenticated", "service_role"}) {
+        assertFalse(
+            queryBoolean(
+                connection, "SELECT has_schema_privilege('" + role + "', 'public', 'CREATE')"),
+            role + " must not create exposed public-schema objects");
+        assertFalse(
+            queryBoolean(
+                connection, "SELECT has_schema_privilege('" + role + "', 'uhims_api', 'USAGE')"),
+            role + " must not access the private API schema");
+        for (String table :
+            new String[] {
+              "users", "locations", "temperature_readings", "analysis_reports", "audit_log"
+            }) {
+          assertFalse(
+              queryBoolean(
+                  connection,
+                  "SELECT has_table_privilege('" + role + "', 'public." + table + "', 'SELECT')"),
+              role + " must not SELECT public." + table);
+        }
+        assertEquals(
+            0,
+            count(
+                connection,
+                "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
+                    + "WHERE n.nspname='uhims_api' AND has_function_privilege('"
+                    + role
+                    + "', p.oid, 'EXECUTE')"),
+            role + " must not execute uhims_api functions");
+        assertEquals(
+            0,
+            count(
+                connection,
+                "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
+                    + "WHERE n.nspname='public' AND has_function_privilege('"
+                    + role
+                    + "', p.oid, 'EXECUTE')"),
+            role + " must not execute public functions");
+        assertFalse(
+            queryBoolean(
+                connection,
+                "SELECT has_table_privilege('"
+                    + role
+                    + "', 'public.users', 'INSERT') OR has_table_privilege('"
+                    + role
+                    + "', 'public.users', 'UPDATE') OR has_table_privilege('"
+                    + role
+                    + "', 'public.users', 'DELETE') OR has_table_privilege('"
+                    + role
+                    + "', 'public.users', 'TRUNCATE') OR has_table_privilege('"
+                    + role
+                    + "', 'public.users', 'REFERENCES') OR has_table_privilege('"
+                    + role
+                    + "', 'public.users', 'TRIGGER')"),
+            role + " must have no access to the legacy users table");
+      }
+
+      assertFalse(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege('uhims_app', 'public.locations', 'SELECT') OR "
+                  + "has_table_privilege('uhims_app', 'public.locations', 'INSERT') OR "
+                  + "has_table_privilege('uhims_app', 'public.temperature_readings', 'SELECT')"),
+          "The legacy desktop role must have no table access");
+      assertFalse(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(session_user, 'public.users', 'SELECT') OR "
+                  + "has_table_privilege(session_user, 'public.users', 'INSERT') OR "
+                  + "has_table_privilege(session_user, 'public.users', 'UPDATE') OR "
+                  + "has_table_privilege(session_user, 'public.users', 'DELETE') OR "
+                  + "has_table_privilege(session_user, 'public.users', 'TRUNCATE') OR "
+                  + "has_table_privilege(session_user, 'public.users', 'REFERENCES') OR "
+                  + "has_table_privilege(session_user, 'public.users', 'TRIGGER')"),
+          "No application login may access the legacy users table");
+
+      try (var statement = connection.createStatement()) {
+        statement.execute("SET ROLE uhims_analyst");
+      }
+      assertTrue(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(current_user, 'public.temperature_readings', 'SELECT')"));
+      assertFalse(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(current_user, 'public.temperature_readings', 'INSERT')"));
+      assertFalse(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(current_user, 'public.locations', 'INSERT')"));
+      assertFalse(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(current_user, 'public.analysis_reports', 'INSERT')"));
+      assertFalse(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(current_user, 'public.temperature_readings', 'UPDATE')"));
+      assertFalse(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(current_user, 'public.temperature_readings', 'DELETE')"));
+      assertFalse(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(current_user, 'public.audit_log', 'SELECT')"));
+      try (var statement = connection.createStatement()) {
+        statement.execute("RESET ROLE");
+      }
+
+      assertTrue(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(session_user, 'public.locations', 'INSERT')"));
+      assertTrue(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(session_user, 'public.locations', 'UPDATE')"));
+      assertTrue(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(session_user, 'public.temperature_readings', 'INSERT')"));
+      assertTrue(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(session_user, 'public.analysis_reports', 'INSERT')"));
+      assertTrue(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(session_user, 'public.audit_log', 'SELECT')"));
+      assertFalse(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(session_user, 'public.temperature_readings', 'UPDATE')"));
+      assertFalse(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege(session_user, 'public.temperature_readings', 'DELETE')"));
+      assertEquals(
+          0,
+          count(
+              connection,
+              "SELECT count(*) FROM pg_policies WHERE schemaname='public' "
+                  + "AND policyname LIKE 'uhims_desktop_%'"),
+          "Legacy uhims_app RLS policies must be removed");
+    }
+  }
+
+  private boolean queryBoolean(java.sql.Connection connection, String sql) throws Exception {
+    try (var statement = connection.createStatement();
+        var result = statement.executeQuery(sql)) {
+      assertTrue(result.next());
+      return result.getBoolean(1);
     }
   }
 

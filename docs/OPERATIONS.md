@@ -4,7 +4,7 @@ Procedures for running, configuring, and checking Bengaluru Urban Heat Monitor. 
 
 ## Local PostGIS
 
-Install Docker Desktop with its Linux container engine enabled. Copy `.env.example` to `.env`, replace the owner and app password placeholders, and keep `UHIMS_DB_PASSWORD` equal to `UHIMS_APP_DB_PASSWORD`. Keep the owner credentials separate:
+Install Docker Desktop with its Linux container engine enabled. Copy `.env.example` to `.env` and replace the local owner password placeholder. Keep owner credentials for migrations and provisioning only; never configure the JavaFX app with the owner role.
 
 ```powershell
 Copy-Item .env.example .env
@@ -12,15 +12,9 @@ docker compose up -d
 docker compose ps
 ```
 
-Compose starts PostGIS, creates the `uhims_app` database role, applies Flyway versions V1–V10, then loads `seed.sql`. Those ten sites and example readings are illustrative, not measured field observations. Confirm `database`, `migrate`, and `seed` completed successfully with `docker compose ps` and `docker compose logs migrate seed`.
+Compose starts PostGIS, creates Supabase-emulation API roles and permissive object defaults, applies Flyway versions V1–V11, then loads `seed.sql`. V11 retains `uhims_app` as a revoked `NOLOGIN` legacy role and creates the `uhims_analyst` and `uhims_admin` groups. Those ten sites and example readings are illustrative, not measured field observations. Confirm `database`, `migrate`, and `seed` completed successfully with `docker compose ps` and `docker compose logs migrate seed`.
 
-Create the initial application admin from an interactive terminal. This command uses owner-only `UHIMS_DB_OWNER_URL`, `UHIMS_DB_OWNER_USER`, and `UHIMS_DB_OWNER_PASSWORD`; do not run it with the restricted app role:
-
-```powershell
-mvn -B javafx:run "-Djavafx.args=--create-admin"
-```
-
-The CLI requests a username and a password of at least 12 characters twice, stores a BCrypt hash, and supplies no preset password. Start the normal app with `mvn javafx:run`. Local Compose uses `sslmode=disable`; use that only for localhost.
+The per-user database login and provisioning workflow is still being implemented (S2/S5). Until those tasks are complete, the existing JavaFX login flow cannot use the V11 group roles. Do not work around this by using the owner credentials or the revoked `uhims_app` role. Local Compose uses `sslmode=disable`; use that only for localhost.
 
 To stop containers without removing the local database volume, run `docker compose down`. Preserve the volume when keeping local data.
 
@@ -28,11 +22,7 @@ To stop containers without removing the local database volume, run `docker compo
 
 Use the Supabase Session Pooler connection string on port 5432. Do not use the transaction pooler. Keep credentials out of Git. Configure `UHIMS_DB_URL`, `UHIMS_DB_USER`, and `UHIMS_DB_PASSWORD` through the process environment, the ignored project-root `.env`, or an external `config.properties` selected with `UHIMS_CONFIG_FILE`. Legacy `SUPABASE_DB_URL`, `SUPABASE_DB_USER`, and `SUPABASE_DB_PASSWORD` names remain supported as fallbacks. Configuration is read from the process environment, `.env`, then the external properties file; it is never loaded from the application classpath or packaged JAR. Remote URLs must use `sslmode=require`.
 
-Create a dedicated desktop role in the SQL Editor using a unique password. Run migrations with a separate owner/migration role:
-
-```sql
-CREATE ROLE uhims_app LOGIN PASSWORD 'use-a-unique-secret-here';
-```
+Run migrations with the project owner/migration role. Do not create or use a shared `uhims_app` login; V11 revokes it and sets it to `NOLOGIN`.
 
 ```powershell
 mvn -B flyway:migrate `
@@ -42,7 +32,7 @@ mvn -B flyway:migrate `
   -Dflyway.placeholders.desktopRole=uhims_app
 ```
 
-Flyway applies versions in `src/main/resources/db/migration`. V1 installs PostGIS and creates the baseline schema. V4 adds integrity checks and enables row-level security. V7 adds permanent location archival and immutable audit records. V8 creates role-specific row-level policies, V9 grants limited SQL privileges, and V10 validates existing integrity constraints and removes app-role permission to create users. Admin creation therefore requires owner credentials. These migrations do not create Data API policies. Never use the public anon key as the JDBC database role.
+Flyway applies versions in `src/main/resources/db/migration`. V1 installs PostGIS and creates the baseline schema. V4 adds integrity checks and enables row-level security. V7 adds permanent location archival and immutable audit records. V8/V9 retain legacy grants for upgrade compatibility; V10 validates existing integrity constraints; V11 revokes the legacy role and applies group-based privileges and RLS. V11 removes access from `anon`, `authenticated`, and `service_role`, including default grants on future `public` objects. The current desktop login is not compatible with V11 until S2 lands. These migrations do not create Data API policies. Never use the public anon key as the JDBC database role.
 
 ### Adopting a database migrated manually
 
@@ -88,7 +78,7 @@ Run formatting, Checkstyle, the unit suite, and create the JaCoCo report at `tar
 mvn -B spotless:check verify
 ```
 
-The GitHub Actions workflow creates an empty PostGIS database, migrates it through V1–V10, and separately migrates an upgrade database through V6 before applying the remaining versions. It also exercises table-scoped RLS and DAO integration checks.
+The GitHub Actions workflow creates an empty PostGIS database with Supabase-like roles and permissive defaults, migrates a clean database through V1–V11, and separately upgrades a V6 database through V11. It exercises group-scoped grants, RLS, and DAO integration checks.
 
 For a local read-only database smoke test after migrations and seed data are loaded:
 
