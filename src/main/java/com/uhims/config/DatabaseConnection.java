@@ -30,10 +30,19 @@ public final class DatabaseConnection {
     String url = resolve("UHIMS_DB_OWNER_URL", dotEnv, properties);
     if (url == null) url = resolve("UHIMS_DB_URL", dotEnv, properties, "SUPABASE_DB_URL");
     String user = resolve("UHIMS_DB_OWNER_USER", dotEnv, properties);
+    if (user == null) {
+      String template = resolve("UHIMS_DB_OWNER_USER_TEMPLATE", dotEnv, properties);
+      String role = resolve("UHIMS_DB_OWNER_ROLE", dotEnv, properties);
+      user = ownerUsername(null, template, role == null ? "postgres" : role);
+    }
     String password = resolve("UHIMS_DB_OWNER_PASSWORD", dotEnv, properties);
     if (url == null || user == null || password == null) {
       throw new SQLException(
-          "Configure UHIMS_DB_OWNER_URL, UHIMS_DB_OWNER_USER, and UHIMS_DB_OWNER_PASSWORD for --create-admin.");
+          "Configure UHIMS_DB_OWNER_URL, UHIMS_DB_OWNER_USER, and UHIMS_DB_OWNER_PASSWORD for the interactive provisioning CLI.");
+    }
+    if (usesTransactionPooler(url)) {
+      throw new SQLException(
+          "Owner provisioning requires the Supabase Session Pooler on port 5432; port 6543 is unsupported.");
     }
     if (!url.contains("sslmode=")) url += (url.contains("?") ? "&" : "?") + "sslmode=require";
 
@@ -118,6 +127,39 @@ public final class DatabaseConnection {
       String key, Map<String, String> dotEnv, Properties properties, String legacyKey) {
     String value = resolve(key, dotEnv, properties);
     return value == null ? resolve(legacyKey, dotEnv, properties) : value;
+  }
+
+  static String ownerUsername(String directUser, String template, String role) {
+    if (directUser != null && !directUser.isBlank()) return directUser;
+    if (template == null || !template.contains("{role}")) {
+      throw new IllegalArgumentException(
+          "Configure UHIMS_DB_OWNER_USER or UHIMS_DB_OWNER_USER_TEMPLATE containing {role}.");
+    }
+    if (role == null || role.isBlank()) {
+      throw new IllegalArgumentException("Configure UHIMS_DB_OWNER_ROLE for the owner template.");
+    }
+    String expanded = template.replace("{role}", role);
+    if (expanded.contains("{") || expanded.contains("}")) {
+      throw new IllegalArgumentException(
+          "Owner username template contains an unknown placeholder.");
+    }
+    return expanded;
+  }
+
+  static boolean usesTransactionPooler(String jdbcUrl) {
+    String prefix = "jdbc:postgresql://";
+    if (jdbcUrl == null || !jdbcUrl.startsWith(prefix)) return false;
+    String remainder = jdbcUrl.substring(prefix.length());
+    int pathIndex = remainder.indexOf('/');
+    int queryIndex = remainder.indexOf('?');
+    int authorityEnd =
+        pathIndex < 0 ? queryIndex : queryIndex < 0 ? pathIndex : Math.min(pathIndex, queryIndex);
+    String authority = authorityEnd < 0 ? remainder : remainder.substring(0, authorityEnd);
+    for (String host : authority.split(",")) {
+      int portSeparator = host.lastIndexOf(':');
+      if (portSeparator >= 0 && "6543".equals(host.substring(portSeparator + 1))) return true;
+    }
+    return false;
   }
 
   private static Map<String, String> loadDotEnv(Path path) throws SQLException {

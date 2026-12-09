@@ -12,9 +12,21 @@ docker compose up -d
 docker compose ps
 ```
 
-Compose starts PostGIS, creates Supabase-emulation API roles and permissive object defaults, applies Flyway versions V1–V11, then loads `seed.sql`. V11 retains `uhims_app` as a revoked `NOLOGIN` legacy role and creates the `uhims_analyst` and `uhims_admin` groups. Those ten sites and example readings are illustrative, not measured field observations. Confirm `database`, `migrate`, and `seed` completed successfully with `docker compose ps` and `docker compose logs migrate seed`.
+Compose starts PostGIS, creates Supabase-emulation API roles and permissive object defaults, applies Flyway versions V1–V11.1, then loads `seed.sql`. V11 retains `uhims_app` as a revoked `NOLOGIN` legacy role and creates the `uhims_analyst` and `uhims_admin` groups. Those ten sites and example readings are illustrative, not measured field observations. Confirm `database`, `migrate`, and `seed` completed successfully with `docker compose ps` and `docker compose logs migrate seed`.
 
-The per-user database login and provisioning workflow is still being implemented (S2/S5). Until those tasks are complete, the existing JavaFX login flow cannot use the V11 group roles. Do not work around this by using the owner credentials or the revoked `uhims_app` role. Local Compose uses `sslmode=disable`; use that only for localhost.
+The owner-only provisioning CLI is available after V11.1. It creates database logins through the restricted `uhims_api` functions and never writes passwords to SQL. The JavaFX sign-in flow is not yet wired to those per-user logins; that is S2. Do not work around this by using owner credentials or the revoked `uhims_app` role. Local Compose uses `sslmode=disable`; use that only for localhost.
+
+With `UHIMS_DB_OWNER_URL` and `UHIMS_DB_OWNER_PASSWORD` configured, create a user interactively. For local Compose, set `UHIMS_DB_OWNER_USER=uhims_owner`. For the Supabase Session Pooler, you can set `UHIMS_DB_OWNER_ROLE=postgres` and `UHIMS_DB_OWNER_USER_TEMPLATE={role}.<project-ref>`; the owner template is separate from the signed-in user template. Omit `--generate-password` to enter and confirm a password at the terminal; generated passwords are printed once only:
+
+```powershell
+mvn javafx:run "-Djavafx.args=--create-user demo_admin --role admin --generate-password"
+mvn javafx:run "-Djavafx.args=--create-user field_analyst --role analyst"
+mvn javafx:run "-Djavafx.args=--disable-user field_analyst"
+mvn javafx:run "-Djavafx.args=--reset-password demo_admin"
+mvn javafx:run "-Djavafx.args=--list-users"
+```
+
+Usernames must match `^[a-z][a-z0-9_]{2,31}$`. The deprecated `--create-admin` command remains an alias for creating an admin group member.
 
 To stop containers without removing the local database volume, run `docker compose down`. Preserve the volume when keeping local data.
 
@@ -32,7 +44,7 @@ mvn -B flyway:migrate `
   -Dflyway.placeholders.desktopRole=uhims_app
 ```
 
-Flyway applies versions in `src/main/resources/db/migration`. V1 installs PostGIS and creates the baseline schema. V4 adds integrity checks and enables row-level security. V7 adds permanent location archival and immutable audit records. V8/V9 retain legacy grants for upgrade compatibility; V10 validates existing integrity constraints; V11 revokes the legacy role and applies group-based privileges and RLS. V11 removes access from `anon`, `authenticated`, and `service_role`, including default grants on future `public` objects. The current desktop login is not compatible with V11 until S2 lands. These migrations do not create Data API policies. Never use the public anon key as the JDBC database role.
+Flyway applies versions in `src/main/resources/db/migration`. V1 installs PostGIS and creates the baseline schema. V4 adds integrity checks and enables row-level security. V7 adds permanent location archival and immutable audit records. V8/V9 retain legacy grants for upgrade compatibility; V10 validates existing integrity constraints; V11 revokes the legacy role and applies group-based privileges and RLS; V11.1 adds owner-only user provisioning functions. V11 removes access from `anon`, `authenticated`, and `service_role`, including default grants on future `public` objects. The current desktop login is not compatible with V11 until S2 lands. These migrations do not create Data API policies. Never use the public anon key as the JDBC database role.
 
 ### Adopting a database migrated manually
 

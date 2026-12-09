@@ -9,11 +9,11 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.uhims.config.DatabaseConnection;
 import com.uhims.model.TemperatureReading;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import com.uhims.service.UserProvisioner;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
@@ -21,14 +21,7 @@ import org.junit.jupiter.api.Test;
 class DatabaseIntegrationTest {
   @Test
   void schemaSeedAdminAndSpatialLookupAreAvailable() throws Exception {
-    assumeTrue(
-        Boolean.getBoolean("uhims.database.integration"),
-        "Set -Duhims.database.integration=true to run against a configured PostgreSQL database");
-    assumeTrue(
-        Files.isRegularFile(Path.of(".env"))
-            || System.getenv("UHIMS_DB_URL") != null
-            || System.getenv("SUPABASE_DB_URL") != null,
-        "No database configuration is present");
+    assumeLocalDatabase();
     try (var c = DatabaseConnection.open()) {
       assertTrue(
           count(c, "SELECT count(*) FROM public.locations") >= 10,
@@ -56,6 +49,7 @@ class DatabaseIntegrationTest {
   void duplicateReadingInsertReportsZeroRowsOnSecondAttempt() throws Exception {
     assumeTrue(
         Boolean.getBoolean("uhims.integration.write"), "Write integration checks are opt-in");
+    assumeLocalDatabase();
     ReadingDAO dao = new ReadingDAO();
     var reference =
         new LocationDAO()
@@ -90,9 +84,7 @@ class DatabaseIntegrationTest {
 
   @Test
   void databaseEnforcesRowSecurityAndReadingIntegrityBackstops() throws Exception {
-    assumeTrue(
-        Boolean.getBoolean("uhims.database.integration"),
-        "Set -Duhims.database.integration=true to run against a configured PostgreSQL database");
+    assumeLocalDatabase();
     try (var connection = DatabaseConnection.open()) {
       assertEquals(
           5,
@@ -139,9 +131,7 @@ class DatabaseIntegrationTest {
 
   @Test
   void groupRolesEnforceSupabasePrivilegeBoundaries() throws Exception {
-    assumeTrue(
-        Boolean.getBoolean("uhims.database.integration"),
-        "Set -Duhims.database.integration=true to run against a configured PostgreSQL database");
+    assumeLocalDatabase();
     try (var connection = DatabaseConnection.open()) {
       assertTrue(
           queryBoolean(connection, "SELECT pg_has_role(session_user, 'uhims_admin', 'MEMBER')"),
@@ -296,6 +286,96 @@ class DatabaseIntegrationTest {
                   + "AND policyname LIKE 'uhims_desktop_%'"),
           "Legacy uhims_app RLS policies must be removed");
     }
+  }
+
+  @Test
+  void ownerProvisioningCreatesScramLoginWithRequestedGroupAndCanDisableIt() throws Exception {
+    assumeLocalDatabase();
+    String ownerUrl = System.getenv("UHIMS_DB_OWNER_URL");
+    String appUrl = System.getenv("UHIMS_DB_URL");
+    assumeTrue(
+        ownerUrl != null
+            && (ownerUrl.contains("localhost") || ownerUrl.contains("127.0.0.1"))
+            && appUrl != null
+            && (appUrl.contains("localhost") || appUrl.contains("127.0.0.1")),
+        "Provisioning integration tests are restricted to a configured localhost database");
+
+    String username = "test" + Long.toHexString(System.nanoTime());
+    String roleName = "u_" + username;
+    String adminUsername = username + "a";
+    String adminRoleName = "u_" + adminUsername;
+    char[] firstPassword = java.util.UUID.randomUUID().toString().replace("-", "").toCharArray();
+    char[] secondPassword = java.util.UUID.randomUUID().toString().replace("-", "").toCharArray();
+    char[] adminPassword = java.util.UUID.randomUUID().toString().replace("-", "").toCharArray();
+    UserProvisioner provisioner =
+        new UserProvisioner(new UserProvisioningDAO(DatabaseConnection::openOwner));
+    try {
+      provisioner.createUser(
+          username, UserProvisioner.Role.ANALYST, firstPassword, firstPassword.clone());
+      assertTrue(connectsAs(appUrl, roleName, firstPassword, "uhims_analyst"));
+      SQLException duplicate =
+          assertThrows(
+              SQLException.class,
+              () ->
+                  provisioner.createUser(
+                      username,
+                      UserProvisioner.Role.ANALYST,
+                      firstPassword,
+                      firstPassword.clone()));
+      assertEquals("42710", duplicate.getSQLState());
+
+      provisioner.resetPassword(username, secondPassword, secondPassword.clone());
+      assertTrue(connectsAs(appUrl, roleName, secondPassword, "uhims_analyst"));
+      provisioner.disableUser(username);
+      assertFalse(connectsAs(appUrl, roleName, secondPassword, "uhims_analyst"));
+      assertTrue(
+          provisioner.listUsers().stream()
+              .anyMatch(account -> account.username().equals(username) && !account.loginEnabled()));
+
+      provisioner.createUser(
+          adminUsername, UserProvisioner.Role.ADMIN, adminPassword, adminPassword.clone());
+      assertTrue(connectsAs(appUrl, adminRoleName, adminPassword, "uhims_admin"));
+      assertTrue(connectsAs(appUrl, adminRoleName, adminPassword, "uhims_analyst"));
+    } finally {
+      disableIfPresent(provisioner, username);
+      disableIfPresent(provisioner, adminUsername);
+      java.util.Arrays.fill(firstPassword, '\0');
+      java.util.Arrays.fill(secondPassword, '\0');
+      java.util.Arrays.fill(adminPassword, '\0');
+    }
+  }
+
+  private void disableIfPresent(UserProvisioner provisioner, String username) {
+    try {
+      provisioner.disableUser(username);
+    } catch (SQLException ignored) {
+      // Role creation may have failed before this integration fixture was created.
+    }
+  }
+
+  private boolean connectsAs(String url, String role, char[] password, String groupRole) {
+    try (var connection =
+        DriverManager.getConnection(url, role, java.nio.CharBuffer.wrap(password).toString())) {
+      try (var statement = connection.createStatement();
+          var result =
+              statement.executeQuery(
+                  "SELECT pg_has_role(session_user, '" + groupRole + "', 'MEMBER')")) {
+        return result.next() && result.getBoolean(1);
+      }
+    } catch (SQLException exception) {
+      return false;
+    }
+  }
+
+  private void assumeLocalDatabase() {
+    assumeTrue(
+        Boolean.getBoolean("uhims.database.integration"),
+        "Set -Duhims.database.integration=true to run against local PostgreSQL");
+    String url = System.getenv("UHIMS_DB_URL");
+    if (url == null) url = System.getenv("SUPABASE_DB_URL");
+    assumeTrue(
+        url != null && (url.contains("localhost") || url.contains("127.0.0.1")),
+        "Database integration tests are restricted to a configured localhost database");
   }
 
   private boolean queryBoolean(java.sql.Connection connection, String sql) throws Exception {

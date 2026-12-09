@@ -16,8 +16,8 @@ public class MainApp extends Application {
   }
 
   public static void main(String[] args) {
-    if (args.length == 1 && "--create-admin".equals(args[0])) {
-      int exitCode = AdminCreationCli.run(System.console());
+    if (args.length > 0) {
+      int exitCode = ProvisioningCli.run(args, System.console());
       if (exitCode != 0) System.exit(exitCode);
       return;
     }

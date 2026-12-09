@@ -83,8 +83,8 @@ jobs:
           PGPASSWORD=uhims psql -h localhost -U uhims -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE uhims_app_test LOGIN PASSWORD 'uhims' IN ROLE uhims_admin"
           for database in uhims_fresh uhims_upgrade; do
             PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -v ON_ERROR_STOP=1 -f seed.sql
-            migration_count=$(PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -tAc "SELECT count(*) FROM public.flyway_schema_history WHERE success AND version = '11'")
-            test "$migration_count" = "1"
+            migration_count=$(PGPASSWORD=uhims psql -h localhost -U uhims -d "$database" -tAc "SELECT count(*) FROM public.flyway_schema_history WHERE success AND version IN ('11', '11.1')")
+            test "$migration_count" = "2"
           done
       - name: Verify role grants and table-scoped RLS policies
         run: |
