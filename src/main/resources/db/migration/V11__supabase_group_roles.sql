@@ -62,6 +62,8 @@ BEGIN
     WHERE n.nspname = 'public'
       AND c.relkind IN ('r', 'p')
       AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+      -- Flyway holds this table while applying the migration.
+      AND c.relname <> 'flyway_schema_history'
   LOOP
     EXECUTE format(
       'ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY', owned_table.nspname, owned_table.relname
@@ -136,7 +138,9 @@ BEGIN
     REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM uhims_app;
     REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM uhims_app;
     REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public FROM uhims_app;
-    REVOKE USAGE ON ALL TYPES IN SCHEMA public FROM uhims_app;
+    REVOKE USAGE ON TYPE
+      public.location_area_type, public.reading_time_slot, public.reading_source
+      FROM uhims_app;
     REVOKE ALL ON SCHEMA public, extensions FROM uhims_app;
     ALTER ROLE uhims_app NOLOGIN;
   END IF;
@@ -161,7 +165,9 @@ $block$;
 -- privilege: analyst reads; admin writes only locations/readings/reports.
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM uhims_analyst, uhims_admin;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM uhims_analyst, uhims_admin;
-REVOKE USAGE ON ALL TYPES IN SCHEMA public FROM uhims_analyst, uhims_admin;
+REVOKE USAGE ON TYPE
+  public.location_area_type, public.reading_time_slot, public.reading_source
+  FROM uhims_analyst, uhims_admin;
 
 GRANT USAGE ON SCHEMA public, extensions TO uhims_analyst, uhims_admin;
 GRANT SELECT ON public.locations, public.temperature_readings, public.analysis_reports
