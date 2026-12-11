@@ -1980,30 +1980,12 @@
           animFrameId = null;
           spatialCanvasRunning = false;
         }
-        else if (!state.reduceMotion) startSpatialCanvas();
-      });
-
-      // 3D Tilt Physics (rAF on currently hovered card only)
-      document.querySelectorAll('.tilt-card').forEach(function (card) {
-        var raf = null;
-        card.addEventListener('mousemove', function (e) {
-          if (state.reduceMotion) return;
-          if (raf) cancelAnimationFrame(raf);
-          raf = requestAnimationFrame(function () {
-            var rect = card.getBoundingClientRect();
-            var x = (e.clientX - rect.left) / rect.width;
-            var y = (e.clientY - rect.top) / rect.height;
-            var rx = (0.5 - y) * 10;
-            var ry = (x - 0.5) * 10;
-            card.style.setProperty('--mouse-x', (x * 100).toFixed(1) + '%');
-            card.style.setProperty('--mouse-y', (y * 100).toFixed(1) + '%');
-            card.style.transform = 'perspective(1100px) rotateX(' + rx.toFixed(2) + 'deg) rotateY(' + ry.toFixed(2) + 'deg)';
-          });
-        });
-        card.addEventListener('mouseleave', function () {
-          if (raf) cancelAnimationFrame(raf);
-          card.style.transform = '';
-        });
+        if (state.reduceMotion) {
+          if (activeTiltCard) activeTiltCard.style.transform = '';
+          activeTiltCard = null;
+        } else {
+          startSpatialCanvas();
+        }
       });
 
       // One-Shot IntersectionObserver for Scroll Reveals
@@ -2028,10 +2010,12 @@
       var breezeRings = [];
       var lastMoteTime = 0;
       var spotActive = false;
-      var sheenRaf = null;
       var cachedAccentRgb = '90, 200, 216';
       var spatialCanvasRunning = false;
       var spatialCanvasResizeHandler = null;
+      var pointerMoveRaf = null;
+      var latestPointerEvent = null;
+      var activeTiltCard = null;
 
       function refreshAccentCache() {
         var accent = getComputedStyle(document.documentElement).getPropertyValue('--uh-accent-rgb').trim();
@@ -2076,28 +2060,61 @@
           spawnMistMotes(event.clientX, event.clientY, dx, dy, spotCur.speed > 12 ? 2 : 1);
         }
 
+      }
+
+      function updatePointerSurfaces(event) {
+        var card = event.target && event.target.closest ? event.target.closest('.tilt-card') : null;
+        if (activeTiltCard && activeTiltCard !== card) activeTiltCard.style.transform = '';
+        activeTiltCard = card;
+        if (card && !state.reduceMotion) {
+          var cardRect = card.getBoundingClientRect();
+          if (cardRect.width && cardRect.height) {
+            var x = Math.max(0, Math.min(1, (event.clientX - cardRect.left) / cardRect.width));
+            var y = Math.max(0, Math.min(1, (event.clientY - cardRect.top) / cardRect.height));
+            card.style.setProperty('--mouse-x', (x * 100).toFixed(1) + '%');
+            card.style.setProperty('--mouse-y', (y * 100).toFixed(1) + '%');
+            card.style.transform = 'perspective(1100px) rotateX(' + ((0.5 - y) * 10).toFixed(2) + 'deg) rotateY(' + ((x - 0.5) * 10).toFixed(2) + 'deg)';
+          }
+        } else if (card) {
+          card.style.transform = '';
+        }
+
         var panel = event.target && event.target.closest
           ? event.target.closest('.smoked-glass, .opaque-smoked') : null;
-        if (panel && !panel.classList.contains('tilt-card')) {
-          if (sheenRaf) cancelAnimationFrame(sheenRaf);
-          var pointerX = event.clientX;
-          var pointerY = event.clientY;
-          sheenRaf = requestAnimationFrame(function () {
-            var rect = panel.getBoundingClientRect();
-            if (!rect.width || !rect.height) return;
-            panel.style.setProperty('--mouse-x', (((pointerX - rect.left) / rect.width) * 100).toFixed(1) + '%');
-            panel.style.setProperty('--mouse-y', (((pointerY - rect.top) / rect.height) * 100).toFixed(1) + '%');
-          });
+        if (panel && !panel.classList.contains('tilt-card') && !state.reduceMotion) {
+          var panelRect = panel.getBoundingClientRect();
+          if (panelRect.width && panelRect.height) {
+            panel.style.setProperty('--mouse-x', (((event.clientX - panelRect.left) / panelRect.width) * 100).toFixed(1) + '%');
+            panel.style.setProperty('--mouse-y', (((event.clientY - panelRect.top) / panelRect.height) * 100).toFixed(1) + '%');
+          }
         }
       }
 
+      function queuePointerMove(event) {
+        latestPointerEvent = event;
+        if (pointerMoveRaf) return;
+        pointerMoveRaf = requestAnimationFrame(function () {
+          pointerMoveRaf = null;
+          var currentEvent = latestPointerEvent;
+          latestPointerEvent = null;
+          if (!currentEvent) return;
+          handleCursorMove(currentEvent);
+          updatePointerSurfaces(currentEvent);
+        });
+      }
+
       function handleCursorLeave() {
+        if (pointerMoveRaf) cancelAnimationFrame(pointerMoveRaf);
+        pointerMoveRaf = null;
+        latestPointerEvent = null;
+        if (activeTiltCard) activeTiltCard.style.transform = '';
+        activeTiltCard = null;
         spotTarget.inside = false;
         spotActive = true;
         if (!spatialCanvasRunning) startSpatialCanvas();
       }
 
-      window.addEventListener('pointermove', handleCursorMove, { passive: true });
+      window.addEventListener('pointermove', queuePointerMove, { passive: true });
       document.addEventListener('pointerleave', handleCursorLeave, { passive: true });
       window.addEventListener('pointerdown', function (event) {
         if (state.reduceMotion) return;
@@ -2134,14 +2151,16 @@
         }
 
         function resize() {
-          var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+          // The full-screen canvas is a decorative layer; render at a bounded scale to
+          // avoid millions of software-painted pixels per cursor frame in JavaFX WebView.
+          var renderScale = Math.min(0.75, 1 / (window.devicePixelRatio || 1));
           width = window.innerWidth;
           height = window.innerHeight;
-          canvas.width = Math.round(width * dpr);
-          canvas.height = Math.round(height * dpr);
+          canvas.width = Math.round(width * renderScale);
+          canvas.height = Math.round(height * renderScale);
           canvas.style.width = width + 'px';
           canvas.style.height = height + 'px';
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
           drawAmbient();
         }
         resize();
