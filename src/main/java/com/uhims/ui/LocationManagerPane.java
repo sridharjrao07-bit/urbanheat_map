@@ -1,8 +1,11 @@
 package com.uhims.ui;
 
 import com.uhims.dao.LocationDAO;
+import com.uhims.dao.UserDAO;
 import com.uhims.model.AreaType;
 import com.uhims.model.Location;
+import com.uhims.model.User;
+import com.uhims.service.AuthService;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javafx.application.Platform;
@@ -25,13 +28,18 @@ public class LocationManagerPane extends VBox {
   private static final Logger LOGGER = Logger.getLogger(LocationManagerPane.class.getName());
   private final TableView<Location> table = new TableView<>();
   private final LocationDAO dao = new LocationDAO();
+  private final AuthService auth = new AuthService(new UserDAO());
+  private final User currentUser;
 
   public LocationManagerPane() {
-    this(true);
+    this(null);
   }
 
-  public LocationManagerPane(boolean writable) {
+  public LocationManagerPane(User currentUser) {
+    this.currentUser = currentUser;
     setSpacing(8);
+    // Read-only tabs remain open for analysts; only the mutating actions require admin.
+    boolean writable = currentUser != null && "admin".equals(currentUser.role());
     for (String[] def :
         new String[][] {
           {"Code", "code"},
@@ -107,6 +115,7 @@ public class LocationManagerPane extends VBox {
   }
 
   private void edit(Location old) {
+    auth.requireAdmin(currentUser); // service-layer guard: analysts cannot mutate locations
     Dialog<Location> dialog = new Dialog<>();
     dialog.setTitle(old == null ? "Add location" : "Edit location");
     ButtonType save = new ButtonType("Save", ButtonBar.ButtonData.OK_DONE);
@@ -267,6 +276,7 @@ public class LocationManagerPane extends VBox {
   }
 
   private void archive() {
+    auth.requireAdmin(currentUser); // service-layer guard: analysts cannot archive locations
     Location location = table.getSelectionModel().getSelectedItem();
     if (location == null) return;
     Alert alert =

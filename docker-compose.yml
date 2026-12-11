@@ -5,8 +5,11 @@ services:
       POSTGRES_DB: uhims
       POSTGRES_USER: uhims_owner
       POSTGRES_PASSWORD: ${UHIMS_DB_OWNER_PASSWORD:?Set UHIMS_DB_OWNER_PASSWORD in .env}
+      # Runtime app role password, used by the init script to set uhims_app.
+      UHIMS_DB_PASSWORD: ${UHIMS_DB_PASSWORD:?Set UHIMS_DB_PASSWORD in .env}
     ports:
-      - "${UHIMS_DB_PORT:-5432}:5432"
+      # Bind to loopback only: local Compose is a trusted-workstation setup.
+      - "127.0.0.1:${UHIMS_DB_PORT:-5432}:5432"
     volumes:
       - uhims_postgis_data:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro

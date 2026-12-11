@@ -84,7 +84,7 @@ public final class TrendChartService {
                       HeatCalculatorService.Slot.at(
                               reading.recordedAt().atZone(HeatCalculatorService.ZONE).toLocalTime())
                           == slot)
-              .filter(reading -> isModelled(reading) == modeled)
+              .filter(reading -> isSelectedTier(reading, modeled))
               .map(TemperatureReading::temperatureC)
               .toList();
       if (!values.isEmpty())
@@ -93,8 +93,16 @@ public final class TrendChartService {
     return new SlotValues(means[0], means[1], means[2]);
   }
 
-  private boolean isModelled(TemperatureReading reading) {
-    return reading.source() == ReadingSource.OPEN_METEO_API;
+  /**
+   * Classifies a reading into the requested trend tier. Modeled includes only Open-Meteo context;
+   * direct includes only Manual/CSV field readings. Seed/Synthetic readings are illustrative and
+   * appear in neither tier.
+   */
+  private boolean isSelectedTier(TemperatureReading reading, boolean modeled) {
+    boolean isModeled = reading.source() == ReadingSource.OPEN_METEO_API;
+    boolean isMeasured =
+        reading.source() == ReadingSource.MANUAL || reading.source() == ReadingSource.CSV;
+    return modeled ? isModeled : isMeasured;
   }
 
   private SlotValues empty() {

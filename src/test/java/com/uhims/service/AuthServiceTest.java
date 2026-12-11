@@ -1,6 +1,7 @@
 package com.uhims.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.uhims.dao.UserDAO;
@@ -150,6 +151,21 @@ class AuthServiceTest {
               });
       assertTrue(auth.authenticate("admin", "shared password").isPresent());
     }
+  }
+
+  @Test
+  void requireAdminRejectsAnalystAndNull() {
+    AuthService auth = new AuthService(new UserDAO());
+    assertThrows(
+        IllegalStateException.class,
+        () -> auth.requireAdmin(new User(1, "reader", "analyst", "hash")));
+    assertThrows(IllegalStateException.class, () -> auth.requireAdmin(null));
+  }
+
+  @Test
+  void requireAdminAllowsAdmin() {
+    AuthService auth = new AuthService(new UserDAO());
+    auth.requireAdmin(new User(1, "admin", "admin", "hash"));
   }
 
   private static final class MutableClock extends java.time.Clock {

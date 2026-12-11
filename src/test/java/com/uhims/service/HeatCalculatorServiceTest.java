@@ -245,8 +245,10 @@ class HeatCalculatorServiceTest {
             date,
             HeatCalculatorService.Slot.Afternoon,
             time.plusSeconds(1));
-    assertTrue(result.spatialWarnings().size() >= 2);
-    assertTrue(result.spatialWarnings().get(0).contains("site1, site2"));
+    assertTrue(result.spatialWarnings().size() >= 1);
+    assertTrue(result.spatialWarnings().get(0).contains("share Open-Meteo grid cell"));
+    assertTrue(result.spatialWarnings().get(0).contains("site1"));
+    assertTrue(result.spatialWarnings().get(0).contains("site2"));
   }
 
   @Test

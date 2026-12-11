@@ -98,6 +98,13 @@ public class AuthService {
     }
   }
 
+  /** Rejects any mutating operation requested by a non-admin (read-only / analyst) account. */
+  public void requireAdmin(User user) {
+    if (user == null || !"admin".equals(user.role())) {
+      throw new IllegalStateException("Admin role required; analyst accounts are read-only");
+    }
+  }
+
   int trackedAttemptCount() {
     return attempts.size();
   }

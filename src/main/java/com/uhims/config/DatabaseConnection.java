@@ -12,7 +12,14 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 
-/** Owns the small, process-wide pool used by the desktop application's DAOs. */
+/**
+ * Owns the process-wide HikariCP pool used by the desktop application's DAOs.
+ *
+ * <p>Runtime queries use least-privilege credentials ({@code UHIMS_DB_USER} / {@code
+ * UHIMS_DB_PASSWORD}, synced with {@code UHIMS_APP_DB_PASSWORD}). Owner credentials ({@code
+ * UHIMS_DB_OWNER_*}) are strictly isolated to Flyway migrations and the interactive provisioning
+ * CLI and are never used by the application pool.
+ */
 public final class DatabaseConnection {
   private static final Object LOCK = new Object();
   private static HikariDataSource dataSource;
@@ -21,6 +28,15 @@ public final class DatabaseConnection {
 
   public static Connection open() throws SQLException {
     return pool().getConnection();
+  }
+
+  /** Runs a lightweight health-check query against the pooled runtime role. */
+  public static boolean healthCheck() {
+    try (Connection connection = open()) {
+      return connection.isValid(2);
+    } catch (SQLException ignored) {
+      return false;
+    }
   }
 
   /** Opens a one-off owner connection for the explicit administrator-provisioning command. */
@@ -75,7 +91,13 @@ public final class DatabaseConnection {
     Properties properties = loadProperties(dotEnv);
     String url = resolve("UHIMS_DB_URL", dotEnv, properties, "SUPABASE_DB_URL");
     String user = resolve("UHIMS_DB_USER", dotEnv, properties, "SUPABASE_DB_USER");
-    String password = resolve("UHIMS_DB_PASSWORD", dotEnv, properties, "SUPABASE_DB_PASSWORD");
+    String password =
+        resolve(
+            "UHIMS_DB_PASSWORD",
+            dotEnv,
+            properties,
+            "UHIMS_APP_DB_PASSWORD",
+            "SUPABASE_DB_PASSWORD");
     if (url == null || user == null || password == null) {
       throw new SQLException(
           "Configure UHIMS_DB_URL, UHIMS_DB_USER, and UHIMS_DB_PASSWORD (legacy SUPABASE_DB_* keys are supported). Remote URLs should use the Session Pooler on port 5432 with sslmode=require.");
@@ -88,13 +110,17 @@ public final class DatabaseConnection {
     config.setPassword(password);
     config.setPoolName("uhims-database");
     config.setConnectionInitSql("SET search_path TO public, extensions");
-    config.setMaximumPoolSize(3);
-    config.setMinimumIdle(1);
-    config.setConnectionTimeout(8_000);
+    // Desktop workload: small bounded pool. MinimumIdle 0 lets connections shrink when idle.
+    config.setMaximumPoolSize(8);
+    config.setMinimumIdle(0);
+    config.setConnectionTimeout(5_000);
     config.setValidationTimeout(3_000);
+    config.setIdleTimeout(300_000);
     config.setMaxLifetime(1_500_000);
     config.setKeepaliveTime(60_000);
     config.setInitializationFailTimeout(-1);
+    config.setRegisterMbeans(false);
+    config.setLeakDetectionThreshold(0); // disabled for short-lived desktop actions
     return new HikariDataSource(config);
   }
 
@@ -127,6 +153,18 @@ public final class DatabaseConnection {
       String key, Map<String, String> dotEnv, Properties properties, String legacyKey) {
     String value = resolve(key, dotEnv, properties);
     return value == null ? resolve(legacyKey, dotEnv, properties) : value;
+  }
+
+  private static String resolve(
+      String key,
+      Map<String, String> dotEnv,
+      Properties properties,
+      String legacyKey1,
+      String legacyKey2) {
+    String value = resolve(key, dotEnv, properties);
+    if (value == null) value = resolve(legacyKey1, dotEnv, properties);
+    if (value == null) value = resolve(legacyKey2, dotEnv, properties);
+    return value;
   }
 
   static String ownerUsername(String directUser, String template, String role) {

@@ -246,6 +246,34 @@
       };
       const sizes = {'Low': 6, 'Moderate': 8, 'High': 10, 'Very High': 12, 'Reference (baseline)': 8};
       window.heatZoneColors = colors;
+      const markersById = new Map();
+
+      // Java -> JS: pan to and highlight a monitored site from the JavaFX table.
+      window.panToSite = function (id, lat, lon) {
+        const marker = markersById.get(Number(id));
+        if (marker) {
+          map.setView([lat, lon], 13, {animate: true, duration: 0.5});
+          marker.openPopup();
+        } else {
+          map.setView([lat, lon], 12);
+        }
+        map.invalidateSize();
+      };
+
+      // Java -> JS: highlight a ward polygon by name.
+      window.highlightWard = function (name) {
+        if (!window.cityScaleOverlay) return;
+        const {wardLayer} = window.cityScaleOverlay;
+        if (!wardLayer) return;
+        wardLayer.eachLayer(function (layer) {
+          const p = layer.feature && layer.feature.properties;
+          const match =
+            p && (p.KGISWardName === name || String(p.KGISWardNo) === String(name));
+          layer.setStyle(match
+            ? {weight: 3, color: '#163024', fillOpacity: 0.6, dashArray: null}
+            : {weight: 0.8, color: 'rgba(232, 238, 241, 0.45)', fillOpacity: 0.38});
+        });
+      };
 
       function el(tag, className, text) {
         const node = document.createElement(tag);
@@ -311,13 +339,17 @@
           const priority = point.priority === null ? 'Unavailable' : point.priority;
           if (point.temp !== null) {
             const content = buildPopup(point, temp, uhi, priority);
-            L.circleMarker([point.lat, point.lon], {
+            const marker = L.circleMarker([point.lat, point.lon], {
               radius: sizes[point.zone] || 6,
               color: '#193d37',
               weight: 2,
               fillColor: point.reference ? colors['Reference (baseline)'] : colors[point.zone] || '#777',
               fillOpacity: .9
             }).bindPopup(content).addTo(markers);
+            markersById.set(point.id, marker);
+            marker.on('click', function () {
+              if (window.uhimsBridge) window.uhimsBridge.siteSelected(point.id);
+            });
           }
           const row = document.createElement('tr');
           for (const [index, value] of [point.name, temp, uhi, priority].entries()) {

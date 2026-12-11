@@ -11,6 +11,20 @@ public class SimulatorService {
       double pavementAdoption,
       double builtMitigation,
       double traffic) {
+    for (double input :
+        new double[] {
+          observedUhi,
+          vegetation,
+          pavementAdoption,
+          builtMitigation,
+          traffic,
+          location.vegetation(),
+          location.builtUp(),
+          location.roadCoverage(),
+          location.traffic()
+        })
+      if (!Double.isFinite(input))
+        throw new IllegalArgumentException("Scenario inputs must be finite numbers");
     double maxVegetation = location.vegetation() + Math.max(0, location.remainingLand());
     if (vegetation < location.vegetation() - 1e-9 || vegetation > maxVegetation + 1e-9)
       throw new IllegalArgumentException("Vegetation increase must use available open land/water");

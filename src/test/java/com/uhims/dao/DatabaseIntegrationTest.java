@@ -196,13 +196,30 @@ class DatabaseIntegrationTest {
             role + " must have no access to the legacy users table");
       }
 
+      // V12 makes uhims_app a LOGIN runtime role with least-privilege reads on the analysis
+      // tables (and SELECT on legacy users for sign-in); V13 gates inserts/updates behind the
+      // uhi.ms.api_role RLS setting so a raw connection cannot mutate without the API role.
+      assertTrue(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege('uhims_app', 'public.locations', 'SELECT') AND "
+                  + "has_table_privilege('uhims_app', 'public.temperature_readings', 'SELECT') AND "
+                  + "has_table_privilege('uhims_app', 'public.analysis_reports', 'SELECT') AND "
+                  + "has_table_privilege('uhims_app', 'public.users', 'SELECT')"),
+          "uhims_app must read analysis tables and legacy users for sign-in");
+      assertTrue(
+          queryBoolean(
+              connection,
+              "SELECT has_table_privilege('uhims_app', 'public.temperature_readings', 'INSERT') AND "
+                  + "has_table_privilege('uhims_app', 'public.analysis_reports', 'INSERT')"),
+          "uhims_app must hold insert grants on readings/reports (RLS gates the actual mutation)");
       assertFalse(
           queryBoolean(
               connection,
-              "SELECT has_table_privilege('uhims_app', 'public.locations', 'SELECT') OR "
-                  + "has_table_privilege('uhims_app', 'public.locations', 'INSERT') OR "
-                  + "has_table_privilege('uhims_app', 'public.temperature_readings', 'SELECT')"),
-          "The legacy desktop role must have no table access");
+              "SELECT has_table_privilege('uhims_app', 'public.locations', 'INSERT') OR "
+                  + "has_table_privilege('uhims_app', 'public.locations', 'UPDATE') OR "
+                  + "has_table_privilege('uhims_app', 'public.locations', 'DELETE')"),
+          "uhims_app must not mutate locations directly (V13 grants only archived_at update via RLS)");
       assertFalse(
           queryBoolean(
               connection,

@@ -55,6 +55,29 @@ class TrendChartServiceTest {
     assertEquals(25, nextDate.selectedDirect().morning());
   }
 
+  @Test
+  void seedAndSyntheticReadingsAreExcludedFromBothDirectAndModeledTiers() {
+    LocalDate date = LocalDate.of(2025, 8, 15);
+    Instant morning = at(date, LocalTime.of(8, 0));
+    Instant afternoon = at(date, LocalTime.of(14, 0));
+    var selected =
+        new HeatCalculatorService.Site(
+            location(1, false),
+            List.of(
+                new TemperatureReading(1, 22, morning, "Manual"),
+                new TemperatureReading(1, 30, afternoon, "Seed"),
+                new TemperatureReading(1, 31, afternoon, "Synthetic")));
+    var sites = List.of(selected);
+    var charts = new TrendChartService();
+
+    var result = charts.analyze(sites, 1, date);
+    // Seed/Synthetic are illustrative: excluded from both direct and modeled tiers.
+    assertEquals(22, result.selectedDirect().morning());
+    assertNull(result.selectedDirect().afternoon());
+    assertNull(result.selectedModel().morning());
+    assertNull(result.selectedModel().afternoon());
+  }
+
   private Instant at(LocalDate date, LocalTime time) {
     return date.atTime(time).atZone(HeatCalculatorService.ZONE).toInstant();
   }

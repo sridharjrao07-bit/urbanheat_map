@@ -3,26 +3,72 @@
  * Warm survey paper, botanical ink, and restrained brick accents replace generic dark chrome.
  * Site-zone colours remain aligned with the Leaflet map.
  */
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("fonts/Fraunces-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Fraunces";
+  src: url("fonts/Fraunces-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("fonts/PlusJakartaSans-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("fonts/PlusJakartaSans-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+}
+
+/* Place the actual Open Font License font files above (Fraunces, Plus Jakarta
+   Sans, JetBrains Mono). If a file is absent, JavaFX falls back to the next
+   family in each stack; layouts are not broken. See src/main/resources/fonts/. */
 .root {
-  -uh-base: #f1eee5;
-  -uh-surface: #fffdf7;
-  -uh-raised: #e7e2d6;
-  -uh-ink: #1c352f;
-  -uh-muted: #60716b;
-  -uh-line: #d8d2c5;
-  -uh-primary: #b64f38;
-  -uh-primary-hover: #9f402d;
-  -uh-on-primary: #fffaf3;
-  -uh-forest: #193d37;
-  -uh-sage: #dce8dd;
+  /* Bengaluru field-atlas palette (exact editorial specification). */
+  -uh-base: #F6F2E9;
+  -uh-surface: #FDFBF7;
+  -uh-raised: #EDE6D4;
+  -uh-ink: #163024;
+  -uh-body-ink: #23332C;
+  -uh-muted: #5E6B64;
+  -uh-line: #DED6C6;
+  -uh-primary: #C44D34;
+  -uh-primary-hover: #AE3E2A;
+  -uh-on-primary: #FDFBF7;
+  -uh-forest: #163024;
+  -uh-sage: #3F7252;
+  -uh-amber: #D4832A;
+  -uh-terracotta: #C44D34;
+  -uh-crimson: #8E2920;
 
-  -uh-zone-low: #3a9d5d;
-  -uh-zone-moderate: #e0a800;
-  -uh-zone-high: #e8590c;
-  -uh-zone-very-high: #c92a2a;
-  -uh-zone-reference: #1c7ed6;
+  -uh-zone-low: #3F7252;
+  -uh-zone-moderate: #D4832A;
+  -uh-zone-high: #C44D34;
+  -uh-zone-very-high: #8E2920;
+  -uh-zone-reference: #163024;
 
-  -fx-font-family: "Aptos", "Segoe UI", "Arial", sans-serif;
+  -fx-font-family: "Plus Jakarta Sans", "IBM Plex Sans", "Segoe UI", sans-serif;
   -fx-font-size: 14px;
   -fx-background-color: -uh-base;
   -fx-text-fill: -uh-ink;
@@ -51,17 +97,17 @@
   -fx-text-fill: -uh-primary;
 }
 .title {
-  -fx-font-family: "Georgia", "Palatino Linotype", serif;
+  -fx-font-family: "Fraunces", "Playfair Display", "Georgia", serif;
   -fx-font-size: 28px;
   -fx-font-weight: bold;
 }
 .app-title {
-  -fx-font-family: "Georgia", "Palatino Linotype", serif;
+  -fx-font-family: "Fraunces", "Playfair Display", "Georgia", serif;
   -fx-font-size: 22px;
   -fx-font-weight: bold;
 }
 .section-title {
-  -fx-font-family: "Georgia", "Palatino Linotype", serif;
+  -fx-font-family: "Fraunces", "Playfair Display", "Georgia", serif;
   -fx-font-size: 19px;
   -fx-font-weight: bold;
 }
@@ -260,7 +306,7 @@
   -fx-text-fill: -uh-muted;
 }
 .metric-value {
-  -fx-font-family: "Georgia", "Palatino Linotype", serif;
+  -fx-font-family: "Fraunces", "Playfair Display", "Georgia", serif;
   -fx-font-size: 23px;
   -fx-font-weight: bold;
   -fx-text-fill: -uh-ink;
@@ -342,7 +388,7 @@
 .table-column.numeric .label,
 .table-cell.numeric {
   -fx-alignment: CENTER-RIGHT;
-  -fx-font-family: "Cascadia Mono", "Consolas", "Menlo", monospace;
+  -fx-font-family: "JetBrains Mono", "IBM Plex Mono", "Consolas", "Menlo", monospace;
 }
 .table-view .placeholder .label { -fx-text-fill: -uh-muted; }
 .list-cell {
@@ -369,6 +415,77 @@
 .zone-badge.zone-high { -fx-background-color: #f8e2d2; -fx-text-fill: #8a411c; }
 .zone-badge.zone-very-high { -fx-background-color: #f3dedd; -fx-text-fill: #8c302b; }
 .zone-badge.zone-reference-baseline { -fx-background-color: #dce8f0; -fx-text-fill: #285a78; }
+
+/* ---------- Provenance badges (color-blind safe: distinct shape + color) ---------- */
+.provenance-badge {
+  -fx-font-size: 10px;
+  -fx-font-weight: bold;
+  -fx-padding: 4px 10px;
+  -fx-background-radius: 6px;
+  -fx-border-radius: 6px;
+  -fx-border-width: 1.5px;
+  -fx-text-fill: -uh-ink;
+}
+.provenance-badge.measured {
+  -fx-background-color: -uh-ink;
+  -fx-border-color: -uh-ink;
+  -fx-text-fill: #FDFBF7;
+}
+.provenance-badge.modeled {
+  -fx-background-color: transparent;
+  -fx-border-color: #5E6B64;
+  -fx-text-fill: #5E6B64;
+}
+.provenance-badge.illustrative {
+  -fx-background-color: transparent;
+  -fx-border-style: dashed;
+  -fx-border-color: #D4832A;
+  -fx-text-fill: #8A5A14;
+}
+
+/* ---------- Status / role chips ---------- */
+.role-chip {
+  -fx-font-size: 11px;
+  -fx-font-weight: bold;
+  -fx-padding: 5px 11px;
+  -fx-background-radius: 4px;
+  -fx-border-radius: 4px;
+  -fx-text-fill: #FDFBF7;
+}
+.role-chip.admin { -fx-background-color: #163024; -fx-border-color: #163024; }
+.role-chip.analyst { -fx-background-color: rgba(22,48,36,0.12); -fx-border-color: rgba(22,48,36,0.28); -fx-text-fill: #163024; }
+
+/* ---------- Empty states ---------- */
+.empty-state {
+  -fx-alignment: CENTER;
+  -fx-spacing: 12px;
+}
+.empty-state .empty-title {
+  -fx-font-family: "Fraunces", "Playfair Display", "Georgia", serif;
+  -fx-font-size: 17px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -uh-ink;
+}
+.empty-state .empty-body {
+  -fx-font-size: 13px;
+  -fx-text-fill: -uh-muted;
+  -fx-wrap-text: true;
+  -fx-max-width: 340px;
+  -fx-text-alignment: CENTER;
+}
+
+/* ---------- What-if contribution bars ---------- */
+.contribution-bar {
+  -fx-background-color: -uh-line;
+  -fx-background-radius: 3px;
+}
+.contribution-bar .fill {
+  -fx-background-color: -uh-primary;
+  -fx-background-radius: 3px;
+}
+.contribution-bar .fill.sage { -fx-background-color: #3F7252; }
+.contribution-bar .fill.amber { -fx-background-color: #D4832A; }
+.contribution-bar .fill.terracotta { -fx-background-color: #C44D34; }
 
 /* ---------- What-if instrument ---------- */
 .result-readout {

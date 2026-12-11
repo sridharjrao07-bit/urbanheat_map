@@ -2,8 +2,9 @@
 window.initializeCityScaleOverlay = function initializeCityScaleOverlay(map) {
   const config = window.CITY_SCALE_CONFIG;
   if (!config) throw new Error('CITY_SCALE_CONFIG is required before initializing city-scale layers.');
-  const modeled = L.imageOverlay(config.predictionUrl, config.bounds, {opacity: 0.85});
-  const satellite = L.imageOverlay(config.satelliteUrl, config.bounds, {opacity: 0.85});
+  const assetUrl = path => new URL(path, new URL('/map/city-scale-config.js', location.origin)).href;
+  const modeled = L.imageOverlay(assetUrl(config.predictionUrl), config.bounds, {opacity: 0.85});
+  const satellite = L.imageOverlay(assetUrl(config.satelliteUrl), config.bounds, {opacity: 0.85});
   const sites = L.featureGroup();
   (config.sites || []).forEach(site => {
     const marker = L.circleMarker([site.latitude, site.longitude], {
@@ -28,9 +29,18 @@ window.initializeCityScaleOverlay = function initializeCityScaleOverlay(map) {
     }),
     onEachFeature: (feature, layer) => {
       const p = feature.properties;
+      const wardName = p.KGISWardName || p.KGISWardNo || 'BBMP ward';
       const label = document.createElement('span');
-      label.textContent = `${p.KGISWardName || p.KGISWardNo || 'BBMP ward'} | Modeled mean LST: ${Number(p.modeled_mean_lst_c).toFixed(2)} °C | Satellite mean LST: ${Number(p.satellite_mean_lst_c).toFixed(2)} °C | Spatial summary, not field measurement`;
+      label.textContent = `${wardName} | Modeled mean LST: ${Number(p.modeled_mean_lst_c).toFixed(2)} °C | Satellite mean LST: ${Number(p.satellite_mean_lst_c).toFixed(2)} °C | Spatial summary, not field measurement`;
       layer.bindTooltip(label, {sticky: true});
+      layer.on({
+        click: () => {
+          if (window.uhimsBridge) window.uhimsBridge.wardHovered(wardName);
+        },
+        mouseover: () => {
+          if (window.uhimsBridge) window.uhimsBridge.wardHovered(wardName);
+        }
+      });
     }
   });
 

@@ -38,6 +38,21 @@ public class PdfReportService {
                   + " | Slot: "
                   + slot
                   + " (Asia/Kolkata)"));
+      document.add(new Paragraph("Generated at: " + java.time.Instant.now() + " (UTC)"));
+      var weights = HeatCalculatorService.priorityWeights();
+      document.add(
+          new Paragraph(
+              "Active screening weights: UHI "
+                  + weights.uhi()
+                  + " | vegetation "
+                  + weights.vegetation()
+                  + " | built-up "
+                  + weights.builtUp()
+                  + " | road "
+                  + weights.road()
+                  + " | traffic "
+                  + weights.traffic()
+                  + ". What-if scenarios are screening aids, not cooling forecasts."));
       document.add(
           new Paragraph(
               "Illustrative project thresholds. Point-based monitored readings; not a continuous heat surface or citywide estimate."));
@@ -88,7 +103,7 @@ public class PdfReportService {
                   + format(maxUhi(analysis.sites()))
                   + " °C"));
 
-      PdfPTable sites = new PdfPTable(7);
+      PdfPTable sites = new PdfPTable(8);
       sites.setWidthPercentage(100);
       for (String heading :
           List.of(
@@ -98,6 +113,7 @@ public class PdfReportService {
               "UHI contribution",
               "Zone",
               "Priority",
+              "Measured evidence",
               "Action tier")) {
         sites.addCell(heading);
       }
@@ -113,6 +129,8 @@ public class PdfReportService {
         sites.addCell(result.zone());
         sites.addCell(
             result.priority() == null ? "Unavailable" : Integer.toString(result.roundedPriority()));
+        sites.addCell(
+            result.uhi() == null ? "Unavailable; context only" : "Eligible measured pair");
         sites.addCell(result.tier());
       }
       document.add(sites);

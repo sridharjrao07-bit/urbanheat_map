@@ -65,6 +65,8 @@ public final class HeatCalculatorService {
       List<String> dataSources,
       List<String> spatialWarnings) {}
 
+  public record GridOverlap(String gridCell, List<Long> locationIds) {}
+
   public record PriorityWeights(
       double uhi, double vegetation, double builtUp, double road, double traffic) {
     public static PriorityWeights defaults() {
@@ -196,7 +198,7 @@ public final class HeatCalculatorService {
   }
 
   public static Analysis analyze(List<Site> sites, LocalDate date, Slot slot, Instant now) {
-    ReadingsSelection selected = selectReadings(sites, date, slot);
+    ReadingsSelection selected = selectReadings(sites, date, slot, now);
     BaselineSummary baseline = computeBaseline(sites, selected.measuredAverages(), date, slot);
     List<HeatAnalysisResult> results = scoreSites(sites, selected, baseline);
 
@@ -230,27 +232,24 @@ public final class HeatCalculatorService {
             .toList();
     Map<Long, Site> sitesById = new HashMap<>();
     sites.forEach(site -> sitesById.put(site.location().id(), site));
-    Map<String, java.util.Set<String>> locationsByGridCell = new HashMap<>();
-    selected.readings().stream()
-        .filter(reading -> reading.source() == ReadingSource.OPEN_METEO_API)
-        .filter(reading -> reading.modelGridCell() != null && !reading.modelGridCell().isBlank())
-        .forEach(
-            reading ->
-                locationsByGridCell
-                    .computeIfAbsent(reading.modelGridCell(), ignored -> new java.util.TreeSet<>())
-                    .add(
-                        sitesById.containsKey(reading.locationId())
-                            ? sitesById.get(reading.locationId()).location().name()
-                            : "Unknown site"));
+    List<GridOverlap> overlaps = gridOverlapsForReadings(selected.readings());
     List<String> spatialWarnings =
         new ArrayList<>(
-            locationsByGridCell.entrySet().stream()
-                .filter(entry -> entry.getValue().size() > 1)
+            overlaps.stream()
                 .map(
-                    entry ->
-                        String.join(", ", entry.getValue())
+                    overlap ->
+                        overlap.locationIds().stream()
+                                .map(
+                                    id ->
+                                        sitesById.containsKey(id)
+                                            ? sitesById.get(id).location().name()
+                                                + " ("
+                                                + sitesById.get(id).location().code()
+                                                + ")"
+                                            : "Unknown site")
+                                .collect(java.util.stream.Collectors.joining(", "))
                             + " share Open-Meteo grid cell "
-                            + entry.getKey()
+                            + overlap.gridCell()
                             + "; their modeled readings are not independent site-level observations.")
                 .toList());
     if (selected.readings().stream().anyMatch(HeatCalculatorService::isModelled))
@@ -298,13 +297,64 @@ public final class HeatCalculatorService {
         spatialWarnings);
   }
 
-  private static ReadingsSelection selectReadings(List<Site> sites, LocalDate date, Slot slot) {
+  /** Returns explicit overlap metadata for the selected observation period. */
+  public static List<GridOverlap> gridOverlaps(
+      List<Site> sites, LocalDate date, Slot slot, Instant now) {
+    List<TemperatureReading> readings =
+        sites.stream()
+            .flatMap(site -> site.readings().stream())
+            .filter(reading -> !reading.recordedAt().isAfter(now))
+            .filter(reading -> observationDate(reading.recordedAt()).equals(date))
+            .filter(reading -> Slot.at(reading.recordedAt().atZone(ZONE).toLocalTime()) == slot)
+            .toList();
+    return gridOverlapsForReadings(readings);
+  }
+
+  private static List<GridOverlap> gridOverlapsForReadings(List<TemperatureReading> readings) {
+    Map<String, java.util.Set<Long>> byCell = new java.util.TreeMap<>();
+    readings.stream()
+        .filter(reading -> reading.source() == ReadingSource.OPEN_METEO_API)
+        .filter(reading -> reading.modelGridCell() != null && !reading.modelGridCell().isBlank())
+        .forEach(
+            reading ->
+                byCell
+                    .computeIfAbsent(reading.modelGridCell(), ignored -> new java.util.TreeSet<>())
+                    .add(reading.locationId()));
+    return byCell.entrySet().stream()
+        .filter(entry -> entry.getValue().size() > 1)
+        .map(entry -> new GridOverlap(entry.getKey(), List.copyOf(entry.getValue())))
+        .toList();
+  }
+
+  /** Classifies only readings in the requested slot; mixed measured tiers remain measured. */
+  public static String provenanceLabel(Site site, LocalDate date, Slot slot) {
+    boolean measured = false;
+    boolean modeled = false;
+    boolean illustrative = false;
+    for (TemperatureReading reading : site.readings()) {
+      if (!observationDate(reading.recordedAt()).equals(date)) continue;
+      if (Slot.at(reading.recordedAt().atZone(ZONE).toLocalTime()) != slot) continue;
+      switch (reading.source()) {
+        case MANUAL, CSV -> measured = true;
+        case OPEN_METEO_API -> modeled = true;
+        case SEED, SYNTHETIC -> illustrative = true;
+      }
+    }
+    if (measured) return "MEASURED";
+    if (modeled) return "MODELED";
+    if (illustrative) return "ILLUSTRATIVE";
+    return "UNAVAILABLE";
+  }
+
+  private static ReadingsSelection selectReadings(
+      List<Site> sites, LocalDate date, Slot slot, Instant now) {
     Map<Long, Double> measuredAverages = new HashMap<>();
     Map<Long, Double> displayedTemperatures = new HashMap<>();
     List<TemperatureReading> selectedReadings = new ArrayList<>();
     for (Site site : sites) {
       List<TemperatureReading> readings =
           site.readings().stream()
+              .filter(reading -> !reading.recordedAt().isAfter(now))
               .filter(
                   reading ->
                       observationDate(reading.recordedAt()).equals(date)
@@ -314,11 +364,24 @@ public final class HeatCalculatorService {
       if (!readings.isEmpty()) {
         List<TemperatureReading> measurements =
             readings.stream().filter(reading -> !isNonMeasured(reading)).toList();
-        List<TemperatureReading> displayedReadings =
-            measurements.isEmpty() ? readings : measurements;
-        displayedTemperatures.put(site.location().id(), average(displayedReadings));
-        if (!measurements.isEmpty())
-          measuredAverages.put(site.location().id(), average(measurements));
+        if (!measurements.isEmpty()) {
+          double measuredAverage = average(measurements);
+          measuredAverages.put(site.location().id(), measuredAverage);
+          displayedTemperatures.put(site.location().id(), measuredAverage);
+        } else {
+          // No measured reading for the slot. Show the context temperature only when all
+          // selected readings share a single evidence tier; never average modeled together
+          // with illustrative, as that mixes provenance tiers into one number.
+          java.util.Set<ReadingSource> contextSources =
+              readings.stream()
+                  .map(TemperatureReading::source)
+                  .collect(java.util.stream.Collectors.toSet());
+          if (contextSources.size() == 1) {
+            displayedTemperatures.put(site.location().id(), average(readings));
+          }
+          // Mixed context tiers (e.g. Open-Meteo + Seed): no displayed temperature.
+          // Measured average is intentionally absent; UHI remains unavailable.
+        }
       }
     }
     return new ReadingsSelection(

@@ -4,7 +4,7 @@ Procedures for running, configuring, and checking Bengaluru Urban Heat Monitor. 
 
 ## Local PostGIS
 
-Install Docker Desktop with its Linux container engine enabled. Copy `.env.example` to `.env` and replace the local owner password placeholder. Keep owner credentials for migrations and provisioning only; never configure the JavaFX app with the owner role.
+Install Docker Desktop with its Linux container engine enabled. Copy `.env.example` to `.env` and replace every placeholder. Keep `UHIMS_DB_OWNER_*` strictly for Flyway migrations and the provisioning CLI; never configure the JavaFX app with the owner role. The runtime app uses `UHIMS_DB_URL`/`UHIMS_DB_USER`/`UHIMS_DB_PASSWORD` (synced with `UHIMS_APP_DB_PASSWORD`) on the `uhims_app` LOGIN role.
 
 ```powershell
 Copy-Item .env.example .env
@@ -12,9 +12,9 @@ docker compose up -d
 docker compose ps
 ```
 
-Compose starts PostGIS, creates Supabase-emulation API roles and permissive object defaults, applies Flyway versions V1–V11.1, then loads `seed.sql`. V11 retains `uhims_app` as a revoked `NOLOGIN` legacy role and creates the `uhims_analyst` and `uhims_admin` groups. Those ten sites and example readings are illustrative, not measured field observations. Confirm `database`, `migrate`, and `seed` completed successfully with `docker compose ps` and `docker compose logs migrate seed`.
+Compose starts PostGIS, applies Flyway versions V1–V13, then loads `seed.sql`. V12 establishes `uhims_app` as a LOGIN runtime role with least-privilege grants; V13 adds traceable PDF snapshot columns and gates writes behind the `uhims.api_role` session setting. The ten sites and example readings are illustrative, not measured field observations. Confirm `database`, `migrate`, and `seed` completed successfully with `docker compose ps` and `docker compose logs migrate seed`.
 
-The owner-only provisioning CLI is available after V11.1. It creates database logins through the restricted `uhims_api` functions and never writes passwords to SQL. The JavaFX sign-in flow is not yet wired to those per-user logins; that is S2. Do not work around this by using owner credentials or the revoked `uhims_app` role. Local Compose uses `sslmode=disable`; use that only for localhost.
+The owner-only provisioning CLI is available after V11.1. It creates database logins through the restricted `uhims_api` functions and never writes passwords to SQL. Sign-in to the desktop app uses the embedded localhost API, which reads `public.users` (BCrypt) through `uhims_app`; no default or hardcoded admin password exists. Local Compose uses `sslmode=disable`; use that only for localhost.
 
 With `UHIMS_DB_OWNER_URL` and `UHIMS_DB_OWNER_PASSWORD` configured, create a user interactively. For local Compose, set `UHIMS_DB_OWNER_USER=uhims_owner`. For the Supabase Session Pooler, you can set `UHIMS_DB_OWNER_ROLE=postgres` and `UHIMS_DB_OWNER_USER_TEMPLATE={role}.<project-ref>`; the owner template is separate from the signed-in user template. Omit `--generate-password` to enter and confirm a password at the terminal; generated passwords are printed once only:
 
@@ -30,6 +30,14 @@ Usernames must match `^[a-z][a-z0-9_]{2,31}$`. The deprecated `--create-admin` c
 
 To stop containers without removing the local database volume, run `docker compose down`. Preserve the volume when keeping local data.
 
+## Launching the desktop app
+
+```powershell
+mvn javafx:run
+```
+
+This starts the embedded localhost JSON API bound to `127.0.0.1` on an ephemeral port, then loads the bundled dark-glass frontend in a JavaFX WebView. Sign in with a provisioned `admin` or `analyst` account. Admin-only mutations are guarded by `AuthService.requireAdmin` at the service layer and by the `uhims.api_role` row-level policy at the database level. Report snapshots are written to `~/.uhims/reports` unless `uhims.reports.dir` is set.
+
 ## Supabase PostgreSQL
 
 Use the Supabase Session Pooler connection string on port 5432. Do not use the transaction pooler. Keep credentials out of Git. Configure `UHIMS_DB_URL`, `UHIMS_DB_USER`, and `UHIMS_DB_PASSWORD` through the process environment, the ignored project-root `.env`, or an external `config.properties` selected with `UHIMS_CONFIG_FILE`. Legacy `SUPABASE_DB_URL`, `SUPABASE_DB_USER`, and `SUPABASE_DB_PASSWORD` names remain supported as fallbacks. Configuration is read from the process environment, `.env`, then the external properties file; it is never loaded from the application classpath or packaged JAR. Remote URLs must use `sslmode=require`.
@@ -44,7 +52,7 @@ mvn -B flyway:migrate `
   -Dflyway.placeholders.desktopRole=uhims_app
 ```
 
-Flyway applies versions in `src/main/resources/db/migration`. V1 installs PostGIS and creates the baseline schema. V4 adds integrity checks and enables row-level security. V7 adds permanent location archival and immutable audit records. V8/V9 retain legacy grants for upgrade compatibility; V10 validates existing integrity constraints; V11 revokes the legacy role and applies group-based privileges and RLS; V11.1 adds owner-only user provisioning functions. V11 removes access from `anon`, `authenticated`, and `service_role`, including default grants on future `public` objects. The current desktop login is not compatible with V11 until S2 lands. These migrations do not create Data API policies. Never use the public anon key as the JDBC database role.
+Flyway applies versions in `src/main/resources/db/migration`. V1 installs PostGIS and creates the baseline schema. V4 adds integrity checks and enables row-level security. V7 adds permanent location archival and immutable audit records. V8/V9 retain legacy grants for upgrade compatibility; V10 validates existing integrity constraints; V11 revokes the legacy role and applies group-based privileges and RLS; V11.1 adds owner-only user provisioning functions; V12 establishes the `uhims_app` LOGIN runtime role with least-privilege grants; V13 adds traceable PDF snapshot columns and gates writes behind the `uhims.api_role` session setting. V11 removes access from `anon`, `authenticated`, and `service_role`, including default grants on future `public` objects. These migrations do not create Data API policies. Never use the public anon key as the JDBC database role.
 
 ### Adopting a database migrated manually
 

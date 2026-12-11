@@ -11,38 +11,75 @@ Bengaluru Urban Heat Monitor is a JavaFX desktop application for comparing tempe
 
 ## Quick start
 
-Requirements: Java 17+, Maven 3.9+, and Docker Compose. The database security
-migration is in progress: V11 now disables the shared `uhims_app` login. The
-JavaFX authentication flow has not yet been migrated to per-user database
-roles, so do not launch the desktop app against a database migrated through
-V11 or connect it with the database owner. S2 completes that login change.
+Requirements: Java 17+, Maven 3.9+, and Docker Compose.
 
-To start the local PostGIS database for migration and role checks, copy
-`.env.example`, set a unique owner password, and run:
+1. Copy `.env.example` to `.env` and set unique local passwords. Keep
+   `UHIMS_DB_OWNER_*` strictly for Flyway migrations and the provisioning CLI.
+   The runtime app uses `UHIMS_DB_URL`/`UHIMS_DB_USER`/`UHIMS_DB_PASSWORD`
+   (synced with `UHIMS_APP_DB_PASSWORD`) on the `uhims_app` LOGIN role; no
+   default or hardcoded admin password exists.
 
-```powershell
-Copy-Item .env.example .env
-docker compose up -d
-```
+   ```powershell
+   Copy-Item .env.example .env
+   # Edit .env and set unique owner and runtime-app passwords.
+   ```
+
+2. Start PostGIS and apply Flyway migrations (V1–V13) plus illustrative seed
+   rows:
+
+   ```powershell
+   docker compose up -d
+   docker compose ps
+   ```
+
+3. Optionally provision a per-user PostgreSQL login (owner credentials required;
+   no default or hardcoded admin password exists):
+
+   ```powershell
+   mvn javafx:run "-Djavafx.args=--create-user demo_admin --role admin --generate-password"
+   ```
+
+   Or create a per-user analyst/admin login:
+
+   ```powershell
+   mvn javafx:run "-Djavafx.args=--create-user field_analyst --role analyst"
+   ```
+
+4. Launch the desktop app. The embedded localhost API starts on 127.0.0.1 and
+   the dark-glass frontend loads in a JavaFX WebView:
+
+   ```powershell
+   mvn javafx:run
+   ```
+
+   Sign in with a provisioned `admin` or `analyst` account. Admin-only actions
+   (save reading, import CSV, archive site, export PDF) are guarded by
+   `AuthService.requireAdmin`; analyst sessions remain read-only.
 
 Compose applies Flyway migrations and loads illustrative seed rows. See
-[docs/OPERATIONS.md](docs/OPERATIONS.md) for migration and verification details.
+[docs/OPERATIONS.md](docs/OPERATIONS.md) for migration, provisioning, and
+verification details.
+
+> The ten seeded sites and readings are illustrative examples, not measured
+> field observations. Site UHI is computed only from eligible measured readings
+> paired with a time-matched green reference baseline.
 
 ## What makes the monitor different
 
 - **Evidence-first heat screening:** site UHI is calculated only from eligible measured readings paired with a time-matched green reference. Modeled Open-Meteo values and illustrative seed/synthetic rows remain visible as context, but are not silently treated as field evidence.
 - **Spatial independence warnings:** shared weather-model grid cells are surfaced so multiple coordinates are not mistaken for independent observations.
 - **Decision support, not a black box:** priority scores expose configurable weights, contribution columns, recommendation triggers, and a what-if simulator. Scenario scores are screening aids—not promised cooling forecasts.
-- **A Bengaluru field-atlas UI:** warm survey-paper surfaces, botanical-ink masthead, serif editorial type, compact heat-zone accents, animated data tiles, and an accessible measured-UHI dial make the interface feel like a civic field instrument—not a generic dark dashboard.
-- **Traceable outputs:** PDF reports are exported to a user-selected path, and report history retains matching analysis metadata. The analysis and data workflow keeps field observations separate from the city-scale Landsat research pipeline.
+- **Dark-glass VisionOS UI:** a bundled glassmorphism frontend runs in a JavaFX WebView against the embedded localhost API, with 3D tilt cards, scroll-triggered reveals, animated KPI count-ups, a holographic hotspot workbench, and a slide-over What-If lab. A theme switcher offers Solar Thermal, Aurora, and Obsidian presets.
+- **Traceable outputs:** PDF snapshots are written to disk with SHA-256 digests; report history retains the PDF path, digest, active weights, and provenance so past snapshots can be opened and re-exported.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  Operator --> JavaFX[JavaFX desktop]
-  JavaFX --> Services[Analysis and reporting services]
-  JavaFX --> WebView[Leaflet map in JavaFX WebView]
+  Operator --> JavaFX[JavaFX desktop / WebView]
+  JavaFX --> API[Embedded localhost API (127.0.0.1)]
+  API --> Services[Analysis and reporting services]
+  API --> Auth[Session auth + requireAdmin guard]
   Services --> DAO[JDBC data access]
   DAO --> PostGIS[(PostgreSQL and PostGIS)]
   Services --> Weather[Open-Meteo air-temperature API]
@@ -51,6 +88,10 @@ flowchart LR
 ```
 
 The database schema is versioned in [Flyway migrations](src/main/resources/db/migration). The city-scale research pipeline is maintained separately from the discrete-site desktop analysis.
+
+### Local API
+
+`mvn javafx:run` starts an embedded JSON server bound to `127.0.0.1` on an ephemeral port. The JavaFX WebView loads the bundled frontend from that URL. Endpoints cover sessions (`/api/auth/login`, `/api/auth/logout`, `/api/session`), analysis (`/api/bootstrap`, `/api/sites/{id}/trend`), city-scale context (`/api/city/summary`), admin-gated mutations (`/api/readings`, `/api/import-csv`, `/api/sites/{id}/archive`), and traceable PDF snapshots (`/api/reports`, `/api/reports/{id}/pdf`). All database writes are gated by `AuthService.requireAdmin` at the service layer and by `uhims.api_role` row-level policy at the database level.
 
 ## Results and interpretation
 

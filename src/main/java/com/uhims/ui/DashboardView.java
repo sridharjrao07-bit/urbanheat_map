@@ -3,10 +3,12 @@ package com.uhims.ui;
 import com.uhims.dao.LocationDAO;
 import com.uhims.dao.ReadingDAO;
 import com.uhims.dao.ReportDAO;
+import com.uhims.dao.UserDAO;
 import com.uhims.model.HeatAnalysisResult;
 import com.uhims.model.ReadingSource;
 import com.uhims.model.TemperatureReading;
 import com.uhims.model.User;
+import com.uhims.service.AuthService;
 import com.uhims.service.HeatCalculatorService;
 import com.uhims.service.PdfReportService;
 import com.uhims.service.WeatherApiService;
@@ -15,8 +17,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -55,6 +59,7 @@ public class DashboardView {
   private final Stage stage;
   private final User currentUser;
   private final ReadingDAO readingDAO;
+  private final AuthService auth = new AuthService(new UserDAO());
   private final Label status = new Label("Loading readings…");
   private final Label activity = new Label();
   private final Label coverageValue = new Label("—");
@@ -67,7 +72,9 @@ public class DashboardView {
   private final List<ParallelTransition> metricAnimations = new ArrayList<>();
   private final List<VBox> metricCards = new ArrayList<>();
   private List<HeatCalculatorService.Site> sites = List.of();
+  private final Map<Long, String> provenanceBySite = new HashMap<>();
   private HeatCalculatorService.Analysis snapshot;
+  private boolean suppressMapSync = false;
   private LocalDate loadedDate;
   private long loadRequestId;
   private boolean firstDataLoad = true;
@@ -85,7 +92,13 @@ public class DashboardView {
     this.currentUser = currentUser;
     this.readingDAO = new ReadingDAO();
     status.setWrapText(true);
-    mapBridge = new MapViewBridge(web, status::setText, readingDAO);
+    mapBridge =
+        new MapViewBridge(
+            web,
+            status::setText,
+            readingDAO,
+            this::handleMapSiteSelected,
+            this::handleMapWardHovered);
   }
 
   public void show() {
@@ -124,6 +137,10 @@ public class DashboardView {
             result -> result.location().reference() ? "Reference (baseline)" : result.zone());
     zoneColumn.setCellFactory(ignored -> new ZoneBadgeCell());
     table.getColumns().add(zoneColumn);
+    TableColumn<HeatAnalysisResult, Object> provenanceColumn =
+        column("Provenance", result -> provenanceBySite.getOrDefault(result.location().id(), "—"));
+    provenanceColumn.setCellFactory(ignored -> new ProvenanceBadgeCell());
+    table.getColumns().add(provenanceColumn);
     table
         .getColumns()
         .add(
@@ -143,8 +160,15 @@ public class DashboardView {
         .selectedItemProperty()
         .addListener(
             (observable, oldItem, selected) -> {
-              if (selected != null)
-                simulator.getChildren().setAll(new SimulatorPane(selected).getChildren());
+              if (selected == null) return;
+              if (!suppressMapSync) {
+                mapBridge.panToSite(
+                    selected.location().id(),
+                    selected.location().latitude(),
+                    selected.location().longitude());
+              }
+              suppressMapSync = false;
+              simulator.getChildren().setAll(new SimulatorPane(selected).getChildren());
             });
 
     Tab priorities = new Tab("Priorities", table),
@@ -156,8 +180,9 @@ public class DashboardView {
             map,
             dayNight,
             new Tab("What-if", simulator),
-            new Tab("Locations", Theme.style(new LocationManagerPane(canWrite), "content-pane")),
-            new Tab("Collect readings", Theme.style(new CollectionPane(canWrite), "content-pane")),
+            new Tab("Locations", Theme.style(new LocationManagerPane(currentUser), "content-pane")),
+            new Tab(
+                "Collect readings", Theme.style(new CollectionPane(currentUser), "content-pane")),
             new Tab("Report history", Theme.style(new ReportHistoryPane(), "content-pane")));
     Theme.style(trend, "content-pane");
     Theme.style(simulator, "content-pane");
@@ -483,6 +508,12 @@ public class DashboardView {
     baselineValue.setText(
         snapshot.baseline() == null ? "Unavailable" : fmt(snapshot.baseline()) + " °C");
     animateMetrics();
+    LocalDate analysisDate = loadedDate == null ? date.getValue() : loadedDate;
+    HeatCalculatorService.Slot analysisSlot = slot.getValue();
+    provenanceBySite.clear();
+    for (HeatCalculatorService.Site site : sites) {
+      provenanceBySite.put(site.location().id(), provenanceLabel(site, analysisDate, analysisSlot));
+    }
     HeatAnalysisResult previouslySelected = table.getSelectionModel().getSelectedItem();
     Long previousId = previouslySelected == null ? null : previouslySelected.location().id();
     table.getItems().setAll(snapshot.sites());
@@ -547,6 +578,38 @@ public class DashboardView {
 
   record BaselineMetricCopy(String heading, String caption) {}
 
+  /**
+   * Reports the evidence tier for a site in the selected date+slot: only direct field readings
+   * (Manual/CSV) are MEASURED; Open-Meteo is MODELED context; Seed/Synthetic are ILLUSTRATIVE and
+   * never used in UHI math. Readings outside the selected slot are ignored.
+   */
+  private static String provenanceLabel(
+      HeatCalculatorService.Site site, LocalDate date, HeatCalculatorService.Slot slot) {
+    String label = HeatCalculatorService.provenanceLabel(site, date, slot);
+    return "UNAVAILABLE".equals(label) ? "—" : label;
+  }
+
+  private static final class ProvenanceBadgeCell extends TableCell<HeatAnalysisResult, Object> {
+    private final Label badge = Theme.style(new Label(), "provenance-badge");
+
+    @Override
+    protected void updateItem(Object item, boolean empty) {
+      super.updateItem(item, empty);
+      setText(null);
+      setGraphic(null);
+      if (empty || item == null) return;
+      String label = item.toString();
+      badge.setText(label);
+      badge.getStyleClass().setAll("label", "provenance-badge");
+      switch (label) {
+        case "MEASURED" -> badge.getStyleClass().add("measured");
+        case "MODELED" -> badge.getStyleClass().add("modeled");
+        case "ILLUSTRATIVE" -> badge.getStyleClass().add("illustrative");
+      }
+      setGraphic(badge);
+    }
+  }
+
   private void notice(String message) {
     activity.setText(LocalTime.now(HeatCalculatorService.ZONE).withNano(0) + "  " + message);
   }
@@ -556,6 +619,7 @@ public class DashboardView {
   }
 
   private void export() {
+    auth.requireAdmin(currentUser); // service-layer guard: analysts cannot export snapshots
     if (snapshot == null) return;
     FileChooser fc = new FileChooser();
     var snap = snapshot;
@@ -580,6 +644,7 @@ public class DashboardView {
   }
 
   private void fetchWeather() {
+    auth.requireAdmin(currentUser); // service-layer guard: analysts cannot fetch live readings
     notice("Fetching Open-Meteo readings…");
     UiExecutor.execute(
         () -> {
@@ -632,5 +697,27 @@ public class DashboardView {
                         "Weather fetch or save failed. Check the network and database connection."));
           }
         });
+  }
+
+  /** Map -> JavaFX: selecting a site on the map highlights its table row (the inspector). */
+  private void handleMapSiteSelected(long id) {
+    HeatCalculatorService.Site matchSite =
+        sites.stream().filter(site -> site.location().id() == id).findFirst().orElse(null);
+    if (matchSite == null || snapshot == null) return;
+    HeatAnalysisResult match =
+        snapshot.sites().stream()
+            .filter(result -> result.location().id() == id)
+            .findFirst()
+            .orElse(null);
+    if (match == null) return;
+    suppressMapSync = true;
+    table.getSelectionModel().select(match);
+    suppressMapSync = false;
+  }
+
+  /** Map -> JavaFX: hovering a ward is surfaced in the status line. */
+  private void handleMapWardHovered(String name) {
+    if (name == null || name.isBlank()) return;
+    notice("Ward: " + name);
   }
 }

@@ -37,6 +37,23 @@ public class LocationDAO {
     }
   }
 
+  /** Fetches one active location without loading every location or reading history. */
+  public Optional<Location> findById(long locationId) throws SQLException {
+    String sql =
+        """
+                SELECT location_id, code, name, latitude, longitude, area_type::text, is_reference,
+                       vegetation_pct, built_up_pct, road_coverage_pct, traffic_density
+                FROM public.locations WHERE location_id = ? AND archived_at IS NULL
+                """;
+    try (Connection connection = connectionProvider.open();
+        PreparedStatement statement = connection.prepareStatement(sql)) {
+      statement.setLong(1, locationId);
+      try (ResultSet result = statement.executeQuery()) {
+        return result.next() ? Optional.of(read(result)) : Optional.empty();
+      }
+    }
+  }
+
   public Optional<ReferenceDistance> nearestReference(long locationId) throws SQLException {
     String sql =
         """

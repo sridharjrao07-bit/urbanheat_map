@@ -3,9 +3,12 @@ package com.uhims.ui;
 import com.opencsv.CSVWriter;
 import com.uhims.dao.LocationDAO;
 import com.uhims.dao.ReadingDAO;
+import com.uhims.dao.UserDAO;
 import com.uhims.model.Location;
 import com.uhims.model.ReadingSource;
 import com.uhims.model.TemperatureReading;
+import com.uhims.model.User;
+import com.uhims.service.AuthService;
 import com.uhims.service.CsvImportService;
 import com.uhims.service.HeatCalculatorService;
 import java.nio.file.Files;
@@ -32,12 +35,15 @@ public class CollectionPane extends VBox {
   private final TextField time = new TextField("14:00");
   private final TextField temperature = new TextField();
   private final Label status = new Label();
+  private final AuthService auth = new AuthService(new UserDAO());
+  private final User currentUser;
 
   public CollectionPane() {
-    this(true);
+    this(null);
   }
 
-  public CollectionPane(boolean writable) {
+  public CollectionPane(User currentUser) {
+    this.currentUser = currentUser;
     setSpacing(10);
     DatePickerFormat.apply(date);
     location.setConverter(
@@ -52,6 +58,8 @@ public class CollectionPane extends VBox {
             return null;
           }
         });
+    // Read-only tabs remain open for analysts; only the mutating actions require admin.
+    boolean writable = currentUser != null && "admin".equals(currentUser.role());
     Button refresh = new Button("Load locations");
     Button export = new Button("Export readings CSV");
     refresh.setOnAction(event -> load());
@@ -101,6 +109,7 @@ public class CollectionPane extends VBox {
   }
 
   private void save() {
+    auth.requireAdmin(currentUser); // service-layer guard: analysts cannot save readings
     try {
       Location selected = location.getValue();
       if (selected == null) throw new IllegalArgumentException("Select a location");
@@ -158,6 +167,7 @@ public class CollectionPane extends VBox {
   }
 
   private void importCsv() {
+    auth.requireAdmin(currentUser); // service-layer guard: analysts cannot import readings
     FileChooser chooser = new FileChooser();
     chooser.setTitle("Import reading CSV");
     var file = chooser.showOpenDialog(getScene().getWindow());

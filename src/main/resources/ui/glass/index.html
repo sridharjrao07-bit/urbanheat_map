@@ -1,0 +1,2282 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bengaluru Urban Heat Monitor (UHIMS) — Obsidian Quartz Observatory</title>
+  <link rel="stylesheet" href="/ui/glass/tailwind.generated.css">
+  <style>
+    .hidden { display: none !important; }
+    @font-face { font-family: Inter; src: url('/ui/glass/fonts/inter-400.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+    @font-face { font-family: Inter; src: url('/ui/glass/fonts/inter-500.ttf') format('truetype'); font-weight: 500; font-display: swap; }
+    @font-face { font-family: Inter; src: url('/ui/glass/fonts/inter-600.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+    @font-face { font-family: 'Space Grotesk'; src: url('/ui/glass/fonts/space-grotesk-400.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+    @font-face { font-family: 'Space Grotesk'; src: url('/ui/glass/fonts/space-grotesk-600.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('/ui/glass/fonts/jetbrains-mono-400.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('/ui/glass/fonts/jetbrains-mono-600.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+  </style>
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+
+    :root {
+      --uh-accent: #5AC8D8;
+      --uh-accent-rgb: 90, 200, 216;
+      --uh-canvas-top: #07090D;
+      --uh-canvas-bottom: #0C1017;
+      --uh-glass-tint: rgba(16, 20, 28, 0.68);
+      --uh-eucalyptus: #3FA882;
+      --uh-vermilion: #E05A47;
+      --uh-ochre: #C9974A;
+    }
+
+    [data-theme="alpine"] {
+      --uh-accent: #7FB3E8;
+      --uh-accent-rgb: 127, 179, 232;
+      --uh-canvas-top: #070A10;
+      --uh-canvas-bottom: #090D14;
+      --uh-glass-tint: rgba(14, 20, 32, 0.70);
+    }
+
+    [data-theme="canopy"] {
+      --uh-accent: #52B788;
+      --uh-accent-rgb: 82, 183, 136;
+      --uh-canvas-top: #060A08;
+      --uh-canvas-bottom: #070C0A;
+      --uh-glass-tint: rgba(12, 22, 17, 0.70);
+    }
+
+    body {
+      background: linear-gradient(180deg, var(--uh-canvas-top) 0%, var(--uh-canvas-bottom) 100%);
+      color: #F3F5F8;
+      overflow-x: hidden;
+    }
+
+    /* Subtle architectural grid & mineral grain */
+    .architectural-grid {
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+
+    /* Optical Smoked Glass — Floating Primary Surfaces only (capped at blur(10px) saturate(140%)) */
+    .smoked-glass {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.085) 0%, var(--uh-glass-tint) 55%, rgba(255, 255, 255, 0.02) 100%);
+      backdrop-filter: blur(10px) saturate(140%);
+      -webkit-backdrop-filter: blur(10px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow:
+        inset 1px 1px 0 0 rgba(255, 255, 255, 0.20),
+        0 18px 42px -18px rgba(0, 0, 0, 0.72);
+    }
+
+    /* Dense Containers — Zero backdrop-filter for 60fps in JavaFX WebView */
+    .opaque-smoked {
+      background: linear-gradient(160deg, rgba(22, 27, 38, 0.94) 0%, rgba(13, 17, 24, 0.92) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: inset 1px 1px 0 0 rgba(255, 255, 255, 0.14);
+    }
+
+    /* Silver-white crisp display text */
+    .metallic-silver {
+      color: #F3F5F8;
+      text-shadow: 0 1px 18px rgba(255, 255, 255, 0.08);
+    }
+
+    .accent-text {
+      color: var(--uh-accent);
+    }
+
+    .accent-border {
+      border-color: rgba(var(--uh-accent-rgb), 0.45);
+    }
+
+    /* Tactile 3D Tilt Card */
+    .tilt-card {
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease;
+    }
+    .tilt-card:hover {
+      will-change: transform;
+      border-color: rgba(var(--uh-accent-rgb), 0.35);
+    }
+    .tilt-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 200ms ease;
+      background: radial-gradient(
+        420px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+        rgba(255, 255, 255, 0.11),
+        transparent 60%
+      );
+    }
+    .tilt-card:hover::after {
+      opacity: 1;
+    }
+    .tilt-inner {
+      transform: translateZ(18px);
+    }
+
+    /* Cursor-following optical sheen from the supplied observatory design. */
+    /* Only static cards become positioning contexts; fixed/sticky surfaces retain their anchors. */
+    .smoked-glass:not(.fixed):not(.sticky),
+    .opaque-smoked:not(.fixed):not(.sticky) { position: relative; }
+    .smoked-glass::before, .opaque-smoked:not(.tilt-card)::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 220ms ease;
+      background: radial-gradient(340px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(var(--uh-accent-rgb), 0.11), rgba(255, 255, 255, 0.04) 35%, transparent 65%);
+    }
+    .smoked-glass:hover::before, .opaque-smoked:not(.tilt-card):hover::before { opacity: 1; }
+
+    /* One-shot 3D Perspective Scroll Reveal */
+    .reveal-section {
+      opacity: 0;
+      transform: perspective(1000px) translateY(24px) translateZ(-16px) scale(0.99);
+      transition: opacity 480ms cubic-bezier(0.16, 1, 0.3, 1), transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .reveal-section.visible {
+      opacity: 1;
+      transform: perspective(1000px) translateY(0) translateZ(0) scale(1);
+    }
+
+    /* 3D Thermal Prism Columns */
+    .prism-stage {
+      perspective: 900px;
+    }
+    .prism-bar-wrap {
+      transform-style: preserve-3d;
+      transition: transform 200ms ease;
+    }
+    .prism-bar {
+      transform-origin: bottom center;
+      transform: scaleY(0);
+      transition: transform 620ms cubic-bezier(0.16, 1, 0.3, 1), filter 160ms ease;
+      box-shadow:
+        inset 1px 1px 0 rgba(255, 255, 255, 0.32),
+        inset -2px 0 8px rgba(0, 0, 0, 0.45);
+    }
+    .prism-stage.revealed .prism-bar {
+      transform: scaleY(1);
+    }
+
+    /* Provenance Pills */
+    .prov-measured {
+      background: rgba(63, 168, 130, 0.18);
+      color: #90F6CB;
+      border: 1px solid rgba(63, 168, 130, 0.55);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    .prov-modeled {
+      background: rgba(142, 153, 168, 0.10);
+      color: #D5DCE6;
+      border: 1px solid rgba(142, 153, 168, 0.35);
+    }
+    .prov-seed {
+      background: rgba(201, 151, 74, 0.12);
+      color: #F4C983;
+      border: 1px dashed rgba(201, 151, 74, 0.65);
+    }
+
+    /* Slide-over Workbench Drawer: anchor to the viewport edge at every size. */
+    .workbench-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: auto;
+      width: min(100vw, 28rem);
+      max-width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      box-sizing: border-box;
+      z-index: 90;
+      overscroll-behavior: contain;
+      transform: translate3d(100%, 0, 0);
+      transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .workbench-drawer.open {
+      transform: translate3d(0, 0, 0);
+    }
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(3, 6, 10, 0.64);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 220ms ease;
+    }
+    .drawer-backdrop.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .workbench-drawer label,
+    .workbench-drawer select,
+    .workbench-drawer input,
+    .workbench-drawer textarea {
+      min-width: 0;
+      box-sizing: border-box;
+    }
+    .workbench-drawer select,
+    .workbench-drawer input,
+    .workbench-drawer textarea { width: 100%; }
+    #input-site-id { text-overflow: ellipsis; white-space: nowrap; }
+    #save-reading-form .grid { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+    @media (max-width: 420px) {
+      .workbench-drawer { padding: 1rem; }
+      #save-reading-form .grid { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    /* Robust modal treatment across Chromium and the JavaFX WebView. */
+    #auth-modal:not(.hidden), #report-preview-modal:not(.hidden) {
+      z-index: 1000;
+      isolation: isolate;
+      background: rgba(5, 8, 13, 0.84);
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+    }
+    #auth-modal > div, #report-preview-modal > div {
+      position: relative;
+      background: linear-gradient(160deg, rgba(25, 31, 42, 0.99), rgba(11, 15, 22, 0.99));
+      border: 1px solid rgba(200, 218, 232, 0.22);
+      box-shadow: 0 24px 72px rgba(0, 0, 0, 0.68), inset 0 1px rgba(255, 255, 255, 0.09);
+    }
+    #auth-modal input {
+      min-height: 44px;
+      color: #F3F5F8;
+      background: #101722;
+      border: 1px solid #526071;
+      border-radius: 8px;
+      outline: none;
+    }
+    #auth-modal input:focus-visible, #auth-modal button:focus-visible,
+    #report-preview-modal button:focus-visible {
+      outline: 2px solid #5AC8D8;
+      outline-offset: 2px;
+    }
+    #auth-modal button[aria-label^="Close"] svg,
+    #report-preview-modal button[aria-label^="Close"] svg {
+      display: block;
+      flex: none;
+      width: 20px;
+      height: 20px;
+      color: #F3F5F8;
+    }
+
+    /* Custom Leaflet Dark Smoked Styling */
+    .leaflet-container {
+      background: #090C12 !important;
+      font-family: 'Inter', sans-serif !important;
+    }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+      background: rgba(13, 17, 24, 0.95) !important;
+      color: #F3F5F8 !important;
+      border: 1px solid rgba(255, 255, 255, 0.14) !important;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65) !important;
+    }
+
+    /* Reduce Motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+      .reveal-section {
+        opacity: 1 !important;
+        transform: none !important;
+      }
+      .prism-bar {
+        transform: scaleY(1) !important;
+      }
+    }
+    body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+    body.reduce-motion .reveal-section {
+      opacity: 1 !important;
+      transform: none !important;
+    }
+    body.reduce-motion .smoked-glass::before,
+    body.reduce-motion .opaque-smoked::before { opacity: 0 !important; transition: none !important; }
+    body.reduce-motion .prism-bar {
+      transform: scaleY(1) !important;
+    }
+  </style>
+</head>
+<body class="min-h-[1024px] font-body text-on-surface relative selection:bg-primary selection:text-on-primary" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Subtle Spatial Depth Canvas (Behind Content) -->
+  <canvas id="spatial-bg-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-0 opacity-70" aria-hidden="true"></canvas>
+  <div class="fixed inset-0 architectural-grid pointer-events-none z-0 opacity-40" aria-hidden="true"></div>
+
+  <!-- Right-Side Floating Glass Progress Rail -->
+  <nav aria-label="Section progress" class="hidden xl:flex fixed right-4 top-1/2 -translate-y-1/2 z-30 flex-col gap-2 p-2 rounded-full smoked-glass">
+    <a href="#sec-overview" data-rail="sec-overview" title="Observatory Overview" class="w-2.5 h-2.5 rounded-full bg-primary transition-transform duration-state-change hover:scale-125"></a>
+    <a href="#sec-spatial" data-rail="sec-spatial" title="243-Ward Map &amp; 3D Prisms" class="w-2.5 h-2.5 rounded-full bg-outline transition-transform duration-state-change hover:scale-125"></a>
+    <a href="#sec-evidence" data-rail="sec-evidence" title="Station Evidence &amp; 24h Wave" class="w-2.5 h-2.5 rounded-full bg-outline transition-transform duration-state-change hover:scale-125"></a>
+    <a href="#sec-screening" data-rail="sec-screening" title="What-If Screening &amp; Reports" class="w-2.5 h-2.5 rounded-full bg-outline transition-transform duration-state-change hover:scale-125"></a>
+    <a href="#sec-community" data-rail="sec-community" title="Community Data Readiness" class="w-2.5 h-2.5 rounded-full bg-outline transition-transform duration-state-change hover:scale-125"></a>
+  </nav>
+
+  <!-- Sticky Top Smoked-Glass Observatory Navbar -->
+  <header class="sticky top-0 z-40 px-6 pt-3">
+    <div class="max-w-[1440px] mx-auto smoked-glass rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-4">
+      <!-- Brand Emblem -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-md bg-surface-container-high border border-outline-variant flex items-center justify-center relative overflow-hidden">
+          <svg class="material-symbols-outlined text-[20px] accent-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="thermostat"><path d="M14 14.76V5a2 2 0 0 0-4 0v9.76a4 4 0 1 0 4 0Z M12 11v7"/></svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-headline text-headline-md text-on-surface tracking-tight" data-design-text-token="headline-md">UHIMS</span>
+            <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">BLR · 12.97°N 77.59°E</span>
+          </div>
+          <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Bengaluru Urban Heat Observatory</p>
+        </div>
+      </div>
+
+      <!-- Health, Theme Switcher, Reduce Motion, Auth & Workbench -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Live Health Pill -->
+        <button id="health-pill" type="button" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container border border-outline-variant font-mono text-mono-sm text-on-surface hover:border-outline transition-colors duration-state-change" title="Verify /api/health contract">
+          <span id="health-dot" class="w-2 h-2 rounded-full bg-secondary"></span>
+          <span id="health-text" class="tabular-nums" data-design-text-token="mono-sm">Checking database…</span>
+        </button>
+
+        <!-- Theme Switcher (Zero Layout Shift) -->
+        <div class="inline-flex items-center p-1 rounded-full bg-surface-container border border-outline-variant" role="group" aria-label="Observatory Theme">
+          <button type="button" data-theme-btn="obsidian" class="px-2.5 py-1 rounded-full font-label text-label-sm bg-surface-container-high text-on-surface transition-colors duration-state-change">Quartz</button>
+          <button type="button" data-theme-btn="alpine" class="px-2.5 py-1 rounded-full font-label text-label-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change">Alpine</button>
+          <button type="button" data-theme-btn="canopy" class="px-2.5 py-1 rounded-full font-label text-label-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change">Canopy</button>
+        </div>
+
+        <!-- Reduce Motion Toggle -->
+        <button id="reduce-motion-btn" type="button" aria-pressed="false" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container border border-outline-variant font-label text-label-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change" title="Toggle Reduce Motion">
+          <svg class="material-symbols-outlined text-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="motion photos off"><path d="M20 12a8 8 0 0 1-8 8 M4 12a8 8 0 0 1 8-8 M3 3l18 18"/></svg>
+          <span data-design-text-token="label-sm">Motion: On</span>
+        </button>
+
+        <!-- Auth Session Pill -->
+        <button id="auth-pill-btn" type="button" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface-container-high border border-outline-variant font-label text-label-sm text-on-surface hover:border-primary transition-colors duration-state-change">
+          <svg class="material-symbols-outlined text-[16px] accent-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="shield person"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z M12 8a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z M8.5 18c.6-2 2-3 3.5-3s2.9 1 3.5 3"/></svg>
+          <span id="auth-pill-label" data-design-text-token="label-sm">Sign in</span>
+        </button>
+
+        <!-- Open Workbench Drawer -->
+        <button id="open-workbench-btn" type="button" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center gap-2 px-4 py-2 rounded bg-primary text-on-primary font-label text-label-lg hover:brightness-110 transition-transform duration-state-change active:scale-[0.98]">
+          <svg class="material-symbols-outlined text-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="tune"><path d="M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M2 14h4 M10 8h4 M18 16h4"/></svg>
+          <span data-design-text-token="label-lg">Workbench</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- API / Offline Compatibility Banner (Hidden when healthy) -->
+  <div id="api-banner" class="hidden max-w-[1440px] mx-auto px-6 mt-3 relative z-30">
+    <div class="opaque-smoked rounded-lg px-4 py-3 border border-tertiary flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <svg class="material-symbols-outlined text-tertiary text-[20px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="warning"><path d="M10.3 3.9 2.2 18a2 2 0 0 0 1.7 3h16.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z M12 9v4 M12 17h.01"/></svg>
+        <p id="api-banner-msg" class="font-body text-body-sm text-on-surface" data-design-text-token="body-sm">Backend connection interrupted.</p>
+      </div>
+      <button id="api-retry-btn" type="button" class="px-3 py-1 rounded bg-tertiary text-on-tertiary font-label text-label-sm">Retry</button>
+    </div>
+  </div>
+
+  <!-- Main Observatory Workspace -->
+  <main class="relative z-10 max-w-[1440px] mx-auto px-6 py-8 flex flex-col gap-10">
+
+    <!-- SECTION 1: Hero Emblem, Sculpted UHI Orb & KPI Monoliths -->
+    <section id="sec-overview" class="reveal-section visible flex flex-col gap-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+
+        <!-- Hero Observatory Card (.tilt-card) -->
+        <div class="lg:col-span-7 smoked-glass tilt-card rounded-xl p-7 flex flex-col justify-between gap-6">
+          <div class="tilt-inner flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full prov-measured font-mono text-mono-sm">
+                <span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                <span id="hero-provenance" data-design-text-token="mono-sm">Awaiting database readings</span>
+              </div>
+              <div class="inline-flex items-center gap-1 p-1 rounded-full bg-surface-container border border-outline-variant" role="group" aria-label="Time Slot">
+                <button type="button" data-slot-btn="06:00" class="px-3 py-1 rounded-full font-mono text-mono-sm text-on-surface-variant hover:text-on-surface">06:00</button>
+                <button type="button" data-slot-btn="14:00" class="px-3 py-1 rounded-full font-mono text-mono-sm bg-surface-container-high text-on-surface">14:00</button>
+                <button type="button" data-slot-btn="21:00" class="px-3 py-1 rounded-full font-mono text-mono-sm text-on-surface-variant hover:text-on-surface">21:00</button>
+              </div>
+            </div>
+
+            <div>
+              <h1 class="font-headline text-display-lg metallic-silver text-balance" data-design-text-token="display-lg">
+                Bengaluru Thermal Observatory
+              </h1>
+              <p class="font-body text-body-md text-on-surface-variant mt-2 max-w-2xl text-pretty" data-design-text-token="body-md">
+                Ground-station air readings are compared with time-matched green reference measurements. A single Landsat 9 surface-temperature scene provides separate spatial context across 243 BBMP wards.
+              </p>
+            </div>
+          </div>
+
+          <!-- Guardrail Notice -->
+          <div class="tilt-inner pt-4 border-t border-outline-variant flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2 text-on-surface-variant">
+              <svg class="material-symbols-outlined text-[18px] accent-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="verified user"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z M8.5 12.5l2.3 2.3 4.7-5"/></svg>
+              <span class="font-body text-body-sm" data-design-text-token="body-sm">Scientific Guardrail: MEASURED UHI never mixes MODELED or SEED baselines.</span>
+            </div>
+            <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" id="active-date-readout" data-design-text-token="mono-sm">No date loaded</span>
+          </div>
+        </div>
+
+        <!-- Sculpted 3D Glass Measured-UHI Orb (renderTrendOrb) -->
+        <div class="lg:col-span-5 smoked-glass tilt-card rounded-xl p-7 flex items-center justify-between gap-6">
+          <div class="tilt-inner flex flex-col gap-2">
+            <span class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">Measured UHI Orb</span>
+            <h2 id="orb-site-name" class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">No station data</h2>
+            <p id="orb-baseline-desc" class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Sign in to load measured station data.</p>
+            <div class="mt-2 flex items-center gap-2">
+              <span id="orb-prov-badge" class="px-2.5 py-0.5 rounded-full prov-modeled font-mono text-mono-sm" data-design-text-token="mono-sm">UNAVAILABLE</span>
+              <span id="orb-ward-id" class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Station unavailable</span>
+            </div>
+          </div>
+
+          <!-- Dimensional Frosted-Glass Telemetry Orb -->
+          <div class="tilt-inner relative w-36 h-36 shrink-0 flex items-center justify-center rounded-full bg-surface-container border border-outline-variant shadow-inner">
+            <svg class="w-36 h-36 -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
+              <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="8"></circle>
+              <circle id="orb-gauge-arc" cx="60" cy="60" r="50" fill="none" stroke="#E05A47" stroke-width="8" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="110" style="transition: stroke-dashoffset 520ms cubic-bezier(0.16,1,0.3,1), stroke 250ms ease;"></circle>
+            </svg>
+            <div class="absolute inset-3 rounded-full bg-surface-low/80 border border-outline-variant flex flex-col items-center justify-center text-center">
+              <span id="orb-delta-value" class="font-mono text-mono-lg text-tertiary tabular-nums" data-design-text-token="mono-lg">—</span>
+              <span id="orb-delta-sub" class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">UHI Δ</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 KPI Monoliths -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <article class="smoked-glass tilt-card rounded-lg p-5 flex flex-col justify-between gap-3" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated">
+          <header class="tilt-inner flex items-center justify-between">
+            <span class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">Peak Measured UHI</span>
+            <span class="px-2 py-0.5 rounded-full prov-measured font-mono text-mono-sm">MEASURED</span>
+          </header>
+          <div class="tilt-inner">
+            <p id="kpi-peak-uhi" class="font-headline text-display-lg metallic-silver tabular-nums">—</p>
+            <p id="kpi-peak-site" class="font-body text-body-sm text-on-surface-variant mt-1">No measured site pair loaded</p>
+          </div>
+        </article>
+
+        <article class="smoked-glass tilt-card rounded-lg p-5 flex flex-col justify-between gap-3" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated">
+          <header class="tilt-inner flex items-center justify-between">
+            <span class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">Green Baseline</span>
+            <span class="px-2 py-0.5 rounded-full prov-measured font-mono text-mono-sm">REF</span>
+          </header>
+          <div class="tilt-inner">
+            <p id="kpi-baseline-temp" class="font-headline text-display-lg text-secondary tabular-nums">—</p>
+            <p id="kpi-baseline-label" class="font-body text-body-sm text-on-surface-variant mt-1">No green reference loaded</p>
+          </div>
+        </article>
+
+        <article class="smoked-glass tilt-card rounded-lg p-5 flex flex-col justify-between gap-3" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated">
+          <header class="tilt-inner flex items-center justify-between">
+            <span class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">Database Stations</span>
+            <span class="px-2 py-0.5 rounded-full prov-modeled font-mono text-mono-sm">243 WARDS</span>
+          </header>
+          <div class="tilt-inner">
+            <p id="kpi-station-count" class="font-headline text-display-lg metallic-silver tabular-nums">0</p>
+            <p id="kpi-reading-count" class="font-body text-body-sm text-on-surface-variant mt-1">No selected-slot readings</p>
+          </div>
+        </article>
+
+        <article class="smoked-glass tilt-card rounded-lg p-5 flex flex-col justify-between gap-3" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated">
+          <header class="tilt-inner flex items-center justify-between">
+            <span class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">Gradient Boosting · 5 km holdout</span>
+            <span class="px-2 py-0.5 rounded-full prov-modeled font-mono text-mono-sm">CONTEXT</span>
+          </header>
+          <div class="tilt-inner">
+            <p id="city-model-r2" class="font-headline text-display-lg metallic-silver tabular-nums">Loading…</p>
+            <p id="city-model-rmse" class="font-mono text-mono-sm text-on-surface-variant mt-1 tabular-nums">Loading Landsat evaluation</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- SECTION 2: 243-Ward Interactive Spatial Map & 3D Thermal Prism Relief -->
+    <section id="sec-spatial" class="reveal-section grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+
+      <!-- 243-Ward Bengaluru Map (Opaque-Smoked Container, preferCanvas: true) -->
+      <div class="lg:col-span-7 opaque-smoked rounded-xl p-5 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">243-Ward Spatial Thermal Atlas</h2>
+            <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">BBMP ward boundaries with satellite and modeled LST context. Click a ward or station to inspect.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="map-reset-btn" type="button" class="px-3 py-1.5 rounded bg-surface-container-high border border-outline-variant font-label text-label-sm text-on-surface hover:border-primary">Reset View</button>
+          </div>
+        </div>
+
+        <!-- Map Container (Leaflet + Built-in Canvas 243-Ward Fallback) -->
+        <div class="relative w-full h-[410px] rounded-lg overflow-hidden border border-outline-variant bg-surface-low">
+          <div id="bengaluru-map" class="w-full h-full"></div>
+          <canvas id="fallback-ward-canvas" class="hidden w-full h-full cursor-crosshair"></canvas>
+          <div class="absolute bottom-3 left-3 z-[400] px-3 py-2 rounded bg-surface-low/90 border border-outline-variant flex items-center gap-4">
+            <span class="inline-flex items-center gap-1.5 font-mono text-mono-sm text-secondary"><span class="w-2.5 h-2.5 rounded-full bg-secondary"></span>Baseline</span>
+            <span class="inline-flex items-center gap-1.5 font-mono text-mono-sm accent-text"><span class="w-2.5 h-2.5 rounded-full bg-primary"></span>Moderate</span>
+            <span class="inline-flex items-center gap-1.5 font-mono text-mono-sm text-tertiary"><span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>Hotspot (&gt;+2.5°C)</span>
+          </div>
+        </div>
+
+        <!-- Spatial Grid-Cell Overlap Guardrail -->
+        <div class="px-3.5 py-2.5 rounded bg-surface-container-high border border-outline-variant flex items-center gap-2.5">
+          <svg class="material-symbols-outlined text-[18px] text-seed-ochre" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="info"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M12 11v5 M12 7h.01"/></svg>
+          <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">
+            <strong class="text-on-surface font-medium">Spatial Caveat:</strong> Landsat 9 scene <span class="font-mono text-mono-sm">LC09_L2SP_144051_20240505_02_T1</span> (30m resampled) is a single-scene context layer; 100m thermal grid cells overlap ward boundaries.
+          </p>
+        </div>
+      </div>
+
+      <!-- Interactive 3D Thermal Prism Relief -->
+      <div class="lg:col-span-5 opaque-smoked rounded-xl p-5 flex flex-col justify-between gap-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Station Temperature Comparison</h2>
+            <p class="font-body text-body-sm text-on-surface-variant mt-0.5" data-design-text-token="body-sm">Discrete monitored station summaries (never a continuous interpolated surface).</p>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full prov-modeled font-mono text-mono-sm shrink-0">DISCRETE</span>
+        </div>
+
+        <!-- Extruded Glass Columns -->
+        <div id="prism-stage" class="prism-stage revealed flex-1 min-h-[280px] px-3 pt-8 pb-4 rounded-lg bg-surface-low border border-outline-variant flex items-end justify-between gap-2">
+          <!-- Populated dynamically by JS -->
+        </div>
+
+        <div id="prism-inspector" class="p-3.5 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-between gap-3">
+          <div>
+            <p id="prism-insp-name" class="font-headline text-headline-md text-on-surface">No station selected</p>
+            <p id="prism-insp-meta" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">Sign in to load station data</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <span id="prism-insp-delta" class="font-mono text-mono-lg text-tertiary tabular-nums">—</span>
+            <button id="open-ward-deepdive-btn" type="button" class="px-3 py-1.5 rounded bg-surface-low border border-outline-variant font-label text-label-sm text-on-surface hover:border-primary whitespace-nowrap">
+              Ward Deep-Dive
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: Station Evidence Table & 24h Diurnal Wave -->
+    <section id="sec-evidence" class="reveal-section grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Evidence Table (Opaque-Smoked, Zero Backdrop-Filter) -->
+      <div class="lg:col-span-8 opaque-smoked rounded-xl p-5 flex flex-col gap-4" data-component-id="table-standard" data-component-type="table" data-component-variant="standard">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Station Evidence Log</h2>
+            <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Click any row to focus the map and update the Measured-UHI Orb. Admin role required to archive sites.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="prov-filter" aria-label="Filter by provenance" class="rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm px-3 py-1.5">
+              <option value="ALL">All Provenance</option>
+              <option value="MEASURED">MEASURED</option>
+              <option value="MODELED">MODELED · CONTEXT</option>
+              <option value="SEED">ILLUSTRATIVE · SEED</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-lg border border-outline-variant">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-outline-variant bg-surface-container-high">
+                <th scope="col" class="px-4 py-3 font-label text-label-sm uppercase text-on-surface-variant">Site</th>
+                <th scope="col" class="px-4 py-3 font-label text-label-sm uppercase text-on-surface-variant">Station Code</th>
+                <th scope="col" class="px-4 py-3 font-label text-label-sm uppercase text-on-surface-variant">Temp</th>
+                <th scope="col" class="px-4 py-3 font-label text-label-sm uppercase text-on-surface-variant">UHI Δ</th>
+                <th scope="col" class="px-4 py-3 font-label text-label-sm uppercase text-on-surface-variant">Provenance</th>
+                <th scope="col" class="px-4 py-3 font-label text-label-sm uppercase text-on-surface-variant text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="evidence-tbody" class="divide-y divide-outline-variant">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 24h Diurnal Wave Chart -->
+      <div class="lg:col-span-4 opaque-smoked rounded-xl p-5 flex flex-col gap-4">
+        <div>
+          <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">24h Diurnal Thermal Wave</h2>
+          <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Measured site readings and time-matched green-reference readings, when available.</p>
+        </div>
+
+        <div class="p-4 rounded-lg bg-surface-low border border-outline-variant">
+          <svg id="wave-svg" viewBox="0 0 340 190" class="w-full h-48" role="img" aria-label="24-hour temperature comparison chart">
+            <!-- Grid lines -->
+            <line x1="36" y1="30" x2="320" y2="30" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3"></line>
+            <line x1="36" y1="85" x2="320" y2="85" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3"></line>
+            <line x1="36" y1="140" x2="320" y2="140" stroke="rgba(255,255,255,0.08)"></line>
+            <!-- Baseline Path -->
+            <path id="wave-baseline-path" d fill="none" stroke="#3FA882" stroke-width="2.5" stroke-dasharray="5 4"></path>
+            <!-- Selected Station Path -->
+            <path id="wave-site-path" d fill="none" stroke="#E05A47" stroke-width="3"></path>
+            <!-- Labels -->
+            <text x="50" y="166" fill="#8E99A8" font-size="11" font-family="JetBrains Mono">06:00</text>
+            <text x="165" y="166" fill="#8E99A8" font-size="11" font-family="JetBrains Mono">14:00</text>
+            <text x="275" y="166" fill="#8E99A8" font-size="11" font-family="JetBrains Mono">21:00</text>
+            <text x="6" y="34" fill="#8E99A8" font-size="10" font-family="JetBrains Mono">38°</text>
+            <text x="6" y="89" fill="#8E99A8" font-size="10" font-family="JetBrains Mono">30°</text>
+            <text x="6" y="144" fill="#8E99A8" font-size="10" font-family="JetBrains Mono">22°</text>
+          </svg>
+          <div class="flex items-center justify-between pt-2 border-t border-outline-variant font-mono text-mono-sm">
+            <span class="text-tertiary" id="wave-site-legend">Site · measured</span>
+            <span class="text-secondary" id="wave-baseline-legend">Green reference · measured</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: What-If Urban Cooling Scenario Simulator & Report Snapshot Export Manager -->
+    <section id="sec-screening" class="reveal-section grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- What-If Urban Cooling Scenario & Mitigation Simulator (Debounced 120ms, never persisted) -->
+      <div class="lg:col-span-6 opaque-smoked rounded-xl p-6 flex flex-col gap-5">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">What-If Mitigation Screening</h2>
+            <p class="font-body text-body-sm text-on-surface-variant mt-0.5" data-design-text-token="body-sm">
+              <strong class="text-seed-ochre">Model sensitivity, not a cooling forecast.</strong> Runs the screening model for <span id="whatif-target-ward" class="font-mono text-on-surface">No site selected</span> without saving changes.
+            </p>
+          </div>
+              <span id="whatif-tier-badge" class="px-3 py-1 rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant font-mono text-mono-sm shrink-0">Unavailable</span>
+        </div>
+
+        <!-- Scenario Presets -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Mitigation Scenario Presets">
+            <button type="button" data-scenario="baseline" class="px-2.5 py-1 rounded-full bg-surface-container-high border border-outline-variant font-label text-label-sm text-on-surface hover:border-primary">Baseline</button>
+            <button type="button" data-scenario="canopy" class="px-2.5 py-1 rounded-full bg-surface-low border border-outline-variant font-label text-label-sm text-on-surface-variant hover:text-on-surface">Canopy Corridor</button>
+            <button type="button" data-scenario="albedo" class="px-2.5 py-1 rounded-full bg-surface-low border border-outline-variant font-label text-label-sm text-on-surface-variant hover:text-on-surface">Built-up Surface Mitigation</button>
+            <button type="button" data-scenario="civic" class="px-2.5 py-1 rounded-full bg-surface-low border border-outline-variant font-label text-label-sm text-on-surface-variant hover:text-on-surface">Combined Civic</button>
+          </div>
+          <button id="whatif-reset-btn" type="button" class="font-mono text-mono-sm text-on-surface-variant hover:text-on-surface">Reset</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <label class="flex flex-col gap-1.5">
+            <span class="flex justify-between font-label text-label-sm text-on-surface-variant">
+              <span>Tree Canopy</span>
+              <span id="val-canopy" class="font-mono text-on-surface tabular-nums">+15%</span>
+            </span>
+            <input id="slider-canopy" type="range" min="0" max="45" value="0" class="accent-primary">
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="flex justify-between font-label text-label-sm text-on-surface-variant">
+              <span>Built-up mitigation</span>
+              <span id="val-albedo" class="font-mono text-on-surface tabular-nums">+20%</span>
+            </span>
+            <input id="slider-albedo" type="range" min="0" max="50" value="0" class="accent-primary">
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="flex justify-between font-label text-label-sm text-on-surface-variant">
+              <span>Permeable Paving</span>
+              <span id="val-paving" class="font-mono text-on-surface tabular-nums">+10%</span>
+            </span>
+            <input id="slider-paving" type="range" min="0" max="40" value="0" class="accent-primary">
+          </label>
+        </div>
+
+        <!-- Stacked Contribution Bars & Screening ΔT Relief -->
+        <div class="flex flex-col gap-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 font-mono text-mono-sm text-on-surface-variant">
+            <span>Screening Mitigation Index</span>
+            <div class="flex items-center gap-3">
+              <span id="whatif-relief-val" class="text-secondary tabular-nums">No temperature forecast</span>
+              <span id="whatif-index-val" class="text-on-surface tabular-nums">No measured UHI pair</span>
+            </div>
+          </div>
+          <div class="w-full h-3.5 rounded-full bg-surface-low border border-outline-variant overflow-hidden flex">
+            <div id="bar-canopy" class="h-full bg-secondary transition-all duration-state-change" style="width: 11.1%"></div>
+            <div id="bar-albedo" class="h-full bg-primary transition-all duration-state-change" style="width: 14.8%"></div>
+            <div id="bar-paving" class="h-full bg-alpine-accent transition-all duration-state-change" style="width: 7.4%"></div>
+          </div>
+          <p id="whatif-rec" class="font-body text-body-sm text-on-surface-variant mt-1 text-balance">A time-matched measured green-reference pair is required before scoring a site scenario.</p>
+        </div>
+      </div>
+
+      <!-- Report History & PDF Snapshot Export Manager -->
+      <div class="lg:col-span-6 opaque-smoked rounded-xl p-6 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Report History &amp; PDF Export Manager</h2>
+            <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Generate, preview, and download calibrated observatory snapshots.</p>
+          </div>
+          <span id="report-count-pill" class="px-2.5 py-0.5 rounded-full bg-surface-container-high border border-outline-variant font-mono text-mono-sm text-on-surface-variant tabular-nums">2 Snapshots</span>
+        </div>
+
+        <!-- Snapshot Export Controls (Date + Slot + Generate) -->
+        <div class="p-3 rounded-lg bg-surface-low border border-outline-variant flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="export-date-input" type="date" aria-label="Snapshot date" class="rounded bg-surface-container-high border border-outline-variant text-on-surface font-mono text-mono-sm px-2.5 py-1.5">
+            <select id="export-slot-select" aria-label="Snapshot slot" class="rounded bg-surface-container-high border border-outline-variant text-on-surface font-mono text-mono-sm px-2.5 py-1.5">
+              <option value="06:00">06:00 IST</option>
+              <option value="14:00" selected>14:00 IST</option>
+              <option value="21:00">21:00 IST</option>
+            </select>
+          </div>
+          <button id="export-pdf-btn" type="button" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded bg-primary text-on-primary font-label text-label-sm hover:brightness-110">
+            <svg class="material-symbols-outlined text-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="picture as pdf"><path d="M6 2h9l5 5v15H6z M14 2v6h6 M9 17v-5h2a1.5 1.5 0 0 1 0 3H9 M14 17v-5h1a2.5 2.5 0 0 1 0 5h-1 M20 12h-3v5"/></svg>
+            <span>Export PDF</span>
+          </button>
+        </div>
+
+        <!-- Filter & Snapshot List (No height cap / scroll clipping) -->
+        <div class="flex items-center justify-between gap-2">
+          <input id="report-search-input" type="search" placeholder="Filter snapshots by ID or slot..." class="w-full rounded bg-surface-low border border-outline-variant text-on-surface font-body text-body-sm px-3 py-1.5 placeholder:text-on-surface-variant">
+        </div>
+
+        <div id="report-history-list" class="flex flex-col gap-2.5">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Community features remain explicit until their data and backend routes are implemented. -->
+    <section id="sec-community" class="reveal-section grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" aria-labelledby="community-title">
+      <div class="lg:col-span-7 opaque-smoked rounded-xl p-6 flex flex-col gap-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="community-title" class="font-headline text-headline-md text-on-surface">Community Vulnerability &amp; Heat Risk</h2>
+            <p class="font-body text-body-sm text-on-surface-variant mt-1">This view requires verified ward-level population exposure and cooling-shelter data.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-surface-container-high border border-outline-variant font-mono text-mono-sm text-on-surface-variant">DATA NOT CONNECTED</span>
+        </div>
+        <div class="rounded-lg bg-surface-low border border-outline-variant p-4" role="status">
+          <p class="font-label text-label-lg text-on-surface">No validated vulnerability dataset is configured.</p>
+          <p class="font-body text-body-sm text-on-surface-variant mt-1">Satellite surface temperature provides spatial context. It does not establish population exposure, health risk, or shelter access. Risk scores are withheld until those sources are verified and connected.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Unavailable vulnerability indicators">
+          <div class="p-3 rounded-lg bg-surface-low border border-outline-variant"><span class="font-label text-label-sm text-on-surface-variant">Population exposure</span><p class="font-mono text-mono-lg text-on-surface mt-1">Unavailable</p></div>
+          <div class="p-3 rounded-lg bg-surface-low border border-outline-variant"><span class="font-label text-label-sm text-on-surface-variant">Heat vulnerability</span><p class="font-mono text-mono-lg text-on-surface mt-1">Not calculated</p></div>
+          <div class="p-3 rounded-lg bg-surface-low border border-outline-variant"><span class="font-label text-label-sm text-on-surface-variant">Shelter distance</span><p class="font-mono text-mono-lg text-on-surface mt-1">Unavailable</p></div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 opaque-smoked rounded-xl p-6 flex flex-col gap-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="font-headline text-headline-md text-on-surface">Citizen Heat Observations</h2>
+            <p class="font-body text-body-sm text-on-surface-variant mt-1">Community submissions must remain separate from measured station readings and UHI calculations.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full prov-seed font-mono text-mono-sm">SEPARATE DATASET</span>
+        </div>
+        <div class="rounded-lg bg-surface-low border border-outline-variant p-4" role="status">
+          <p class="font-label text-label-lg text-on-surface">Submission service not configured.</p>
+          <p class="font-body text-body-sm text-on-surface-variant mt-1">There is no citizen-observation API or review workflow in the connected backend. Submissions are disabled so they cannot be mistaken for verified sensor readings.</p>
+        </div>
+        <button type="button" disabled aria-disabled="true" title="Citizen observation storage and review are not configured" class="w-full px-4 py-2.5 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-lg opacity-60 cursor-not-allowed">Citizen submissions unavailable</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Shared scrim keeps the active drawer anchored and visually separate from page content. -->
+  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+
+  <!-- Slide-Over Smoked-Glass Analyst Workbench Drawer -->
+  <aside id="workbench-drawer" data-component-id="drawer-right" data-component-type="drawer" data-component-variant="right" aria-label="Analyst Workbench" aria-hidden="true" class="workbench-drawer fixed top-0 right-0 h-full w-full max-w-md z-50 smoked-glass border-l border-outline-variant p-6 flex flex-col gap-5 overflow-y-auto">
+    <header class="flex items-center justify-between pb-4 border-b border-outline-variant">
+      <div>
+        <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Analyst Workbench</h2>
+        <p id="drawer-role-note" class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">Role: Unauthenticated · Read-Only</p>
+      </div>
+      <button id="close-workbench-btn" type="button" aria-label="Close workbench" class="w-9 h-9 rounded bg-surface-container-high border border-outline-variant text-on-surface flex items-center justify-center hover:border-primary">
+        <svg class="material-symbols-outlined text-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="close"><path d="M18 6 6 18 M6 6l12 12"/></svg>
+      </button>
+    </header>
+
+    <!-- Save Station Reading Form -->
+    <form id="save-reading-form" class="p-4 rounded-lg bg-surface-container border border-outline-variant flex flex-col gap-3">
+      <h3 class="font-label text-label-lg text-on-surface">Log Station Reading</h3>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1">
+          <span class="font-label text-label-sm text-on-surface-variant">Station</span>
+          <select id="input-site-id" class="rounded bg-surface-low border border-outline-variant text-on-surface font-body text-body-sm px-2.5 py-2" required>
+            <option value="">Sign in to load database stations</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="font-label text-label-sm text-on-surface-variant">Air Temp (°C)</span>
+          <input id="input-temp-c" type="number" step="0.1" min="15" max="50" required class="rounded bg-surface-low border border-outline-variant text-on-surface font-mono text-mono-sm px-2.5 py-2">
+        </label>
+      </div>
+      <button type="submit" class="w-full py-2.5 rounded bg-primary text-on-primary font-label text-label-lg hover:brightness-110">Save Reading</button>
+    </form>
+
+    <!-- Import CSV Batch -->
+    <div class="p-4 rounded-lg bg-surface-container border border-outline-variant flex flex-col gap-3">
+      <h3 class="font-label text-label-lg text-on-surface">Import CSV Batch</h3>
+      <textarea id="csv-input" rows="3" class="w-full rounded bg-surface-low border border-outline-variant text-on-surface font-mono text-mono-sm p-2.5" placeholder="Paste CSV rows matching the documented import format"></textarea>
+      <div class="flex items-center justify-between gap-2">
+        <span id="csv-result-inline" class="font-mono text-mono-sm text-on-surface-variant">Ready for batch validation</span>
+        <button id="import-csv-btn" type="button" class="px-4 py-2 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-sm hover:border-primary">Import CSV</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Slide-Over site detail drawer -->
+  <aside id="ward-deepdive-drawer" data-component-id="drawer-right" data-component-type="drawer" data-component-variant="right" aria-label="Station detail" aria-hidden="true" class="workbench-drawer fixed top-0 right-0 h-full w-full max-w-md z-50 smoked-glass border-l border-outline-variant p-6 flex flex-col gap-5 overflow-y-auto">
+    <header class="flex items-center justify-between pb-4 border-b border-outline-variant">
+      <div>
+        <span class="font-mono text-mono-sm accent-text uppercase">Database station details</span>
+        <h2 id="dd-ward-title" class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">No station selected</h2>
+      </div>
+      <button id="close-deepdive-btn" type="button" aria-label="Close Ward Deep-Dive" class="w-9 h-9 rounded bg-surface-container-high border border-outline-variant text-on-surface flex items-center justify-center hover:border-primary">
+        <svg class="material-symbols-outlined text-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="close"><path d="M18 6 6 18 M6 6l12 12"/></svg>
+      </button>
+    </header>
+
+    <!-- Measured station values and stored land-use proxies -->
+    <div class="grid grid-cols-2 gap-3">
+      <div class="p-3.5 rounded-lg bg-surface-container border border-outline-variant">
+        <span class="font-label text-label-sm text-on-surface-variant">Air temperature · selected slot</span>
+        <p id="dd-lst-temp" class="font-mono text-mono-lg text-on-surface tabular-nums mt-1">Unavailable</p>
+      </div>
+      <div class="p-3.5 rounded-lg bg-surface-container border border-outline-variant">
+        <span class="font-label text-label-sm text-on-surface-variant">Measured UHI · paired only</span>
+        <p id="dd-lst-anomaly" class="font-mono text-mono-lg text-tertiary tabular-nums mt-1">Unavailable</p>
+      </div>
+      <div class="p-3.5 rounded-lg bg-surface-container border border-outline-variant">
+        <span class="font-label text-label-sm text-on-surface-variant">Built-up proxy</span>
+        <p id="dd-impervious" class="font-mono text-mono-lg text-on-surface tabular-nums mt-1">Unavailable</p>
+      </div>
+      <div class="p-3.5 rounded-lg bg-surface-container border border-outline-variant">
+        <span class="font-label text-label-sm text-on-surface-variant">Vegetation proxy</span>
+        <p id="dd-canopy" class="font-mono text-mono-lg text-secondary tabular-nums mt-1">Unavailable</p>
+      </div>
+    </div>
+
+    <!-- Landsat 9 Regression & Scene Metadata -->
+    <div class="p-4 rounded-lg bg-surface-container border border-outline-variant flex flex-col gap-2.5">
+      <div class="flex items-center justify-between">
+        <span class="font-label text-label-lg text-on-surface">City-scale Landsat model evaluation</span>
+        <span class="px-2 py-0.5 rounded-full prov-modeled font-mono text-mono-sm">MODELED · CONTEXT</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2 font-mono text-mono-sm text-on-surface-variant pt-1">
+        <span>Scene ID:</span><span id="dd-scene-id" class="text-on-surface text-right">Loading…</span>
+        <span>Acquisition:</span><span id="dd-scene-date" class="text-on-surface text-right">Loading…</span>
+        <span>Gradient Boosting holdout R²:</span><span id="dd-model-r2" class="text-on-surface text-right tabular-nums">Loading…</span>
+        <span>Holdout RMSE:</span><span id="dd-model-rmse" class="text-on-surface text-right tabular-nums">Loading…</span>
+      </div>
+    </div>
+
+    <!-- Spatial Overlap Caveat -->
+    <div class="p-3.5 rounded-lg bg-surface-container-high border border-outline-variant flex items-start gap-2.5">
+      <svg class="material-symbols-outlined text-[18px] text-seed-ochre mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="warning"><path d="M10.3 3.9 2.2 18a2 2 0 0 0 1.7 3h16.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z M12 9v4 M12 17h.01"/></svg>
+      <p class="font-body text-body-sm text-on-surface-variant">
+        <strong class="text-on-surface">Single-Scene Caveat:</strong> Satellite LST (skin temperature) is not air temperature UHI. 100m thermal grid cells overlap BBMP ward boundaries.
+      </p>
+    </div>
+
+    <button id="dd-load-whatif-btn" type="button" class="w-full py-2.5 rounded bg-primary text-on-primary font-label text-label-lg hover:brightness-110">
+      Load Station into What-If Simulator
+    </button>
+  </aside>
+
+  <!-- Report Snapshot Preview Modal -->
+  <div id="report-preview-modal" class="hidden fixed inset-0 z-50 bg-surface-low/80 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="rpt-preview-title">
+    <div class="smoked-glass rounded-xl max-w-md w-full p-6 flex flex-col gap-4">
+      <div class="flex items-center justify-between border-b border-outline-variant pb-3">
+        <div>
+          <span class="font-mono text-mono-sm accent-text">UHIMS SNAPSHOT MANIFEST</span>
+          <h2 id="rpt-preview-title" class="font-headline text-headline-md text-on-surface">Report preview</h2>
+        </div>
+        <button id="close-rpt-preview" type="button" aria-label="Close report preview" class="w-9 h-9 rounded bg-surface-container-high border border-outline-variant text-on-surface flex items-center justify-center hover:border-primary">
+          <svg class="material-symbols-outlined text-[20px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="close"><path d="M18 6 6 18 M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="rpt-preview-body" class="font-mono text-mono-sm text-on-surface-variant flex flex-col gap-2"></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="rpt-preview-dl-btn" type="button" class="px-4 py-2 rounded bg-primary text-on-primary font-label text-label-sm">Download PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth Sign-In Modal -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-surface-low/80 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="smoked-glass rounded-xl max-w-sm w-full p-6 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h2 id="auth-modal-title" class="font-headline text-headline-md text-on-surface">Observatory Session</h2>
+        <button id="close-auth-modal" type="button" aria-label="Close session modal" class="w-9 h-9 rounded bg-surface-container-high border border-outline-variant text-on-surface flex items-center justify-center hover:border-primary">
+          <svg class="material-symbols-outlined text-[20px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="close"><path d="M18 6 6 18 M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p class="font-body text-body-sm text-on-surface-variant">Sign in with an account configured in the connected database. Access is assigned by the server.</p>
+      <form id="auth-login-form" class="flex flex-col gap-3">
+        <label class="font-label text-label-sm text-on-surface-variant">Username<input id="auth-username" autocomplete="username" required class="mt-1 w-full rounded bg-surface-container-high border border-outline-variant text-on-surface px-3 py-2"></label>
+        <label class="font-label text-label-sm text-on-surface-variant">Password<input id="auth-password" type="password" autocomplete="current-password" required class="mt-1 w-full rounded bg-surface-container-high border border-outline-variant text-on-surface px-3 py-2"></label>
+        <button type="submit" class="w-full py-2.5 px-4 rounded bg-primary text-on-primary font-label text-label-lg">Sign in</button>
+      </form>
+      <button id="auth-logout-btn" type="button" class="hidden w-full py-2 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-sm">Sign out</button>
+    </div>
+  </div>
+
+  <!-- Unified Toast Notification -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var API_VERSION = '2.4.0';
+      var USE_MOCK_API = false;
+      var API_BASE = location.origin;
+
+      // State Machine: unauthenticated | analyst | admin
+      var state = {
+        authRole: 'unauthenticated',
+        readOnly: true,
+        activeDate: '',
+        activeSlot: '14:00',
+        selectedSiteId: null,
+        provFilter: 'ALL',
+        theme: 'obsidian',
+        reduceMotion: !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
+        sites: [],
+        trend: null,
+        trendSiteId: null,
+        reports: [],
+        reportsLoaded: false
+      };
+
+      // Safe storage helpers
+      function safeSet(key, val) { try { localStorage.setItem(key, val); } catch (e) {} }
+      function safeGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+
+      // Backend API fetch helper (same-origin, credentials included)
+      async function api(path, opts) {
+        var merged = { credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-UHIMS-Request': '1' } };
+        if (opts && opts.body) merged.body = JSON.stringify(opts.body);
+        if (opts && opts.method) merged.method = opts.method;
+        if (opts && opts.signal) merged.signal = opts.signal;
+        var res = await fetch(API_BASE + path, merged);
+        if (!res.ok) {
+          var payload = {};
+          try { payload = await res.json(); } catch (e) {}
+          var detail = payload.error && typeof payload.error === 'object'
+            ? payload.error.message
+            : payload.error || payload.message || res.statusText;
+          var err = new Error('API ' + res.status + ': ' + detail);
+          err.status = res.status;
+          throw err;
+        }
+        var ct = res.headers.get('content-type') || '';
+        if (ct.indexOf('application/json') !== -1) return res.json();
+        return res.text();
+      }
+
+      // Toast Notification
+      function showToast(message, type) {
+        var container = document.getElementById('toast-container');
+        var toast = document.createElement('div');
+        var borderCol = type === 'error' ? 'border-tertiary' : type === 'warn' ? 'border-seed-ochre' : 'border-primary';
+        toast.className = 'pointer-events-auto opaque-smoked rounded-lg px-4 py-3 border ' + borderCol + ' shadow-xl flex items-center justify-between gap-3';
+        toast.innerHTML = '<span class="font-body text-body-sm text-on-surface">' + message + '</span>';
+        container.appendChild(toast);
+        setTimeout(function () {
+          if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 3400);
+      }
+
+      // Guard mutating actions
+      function requireAdmin() {
+        if (state.authRole !== 'admin') {
+          showToast('Sign in as Admin to modify observatory records.', 'warn');
+          return false;
+        }
+        return true;
+      }
+
+      function getBaselineSite() {
+        return state.sites.find(function (s) { return s.isRef; }) || null;
+      }
+
+      // Compute strict MEASURED UHI (site - green reference baseline, never mixing MODELED/SEED)
+      function computeMeasuredUhi(site, slot) {
+        var ref = getBaselineSite();
+        if (!site || !ref) return null;
+        if (site.provenance !== 'MEASURED' || ref.provenance !== 'MEASURED') return null;
+        var sTemp = site.temps[slot];
+        var rTemp = ref.temps[slot];
+        if (typeof sTemp !== 'number' || typeof rTemp !== 'number') return null;
+        return +(sTemp - rTemp).toFixed(1);
+      }
+
+      // Render Sculpted 3D Glass Measured-UHI Orb
+      function renderTrendOrb() {
+        var site = state.sites.find(function (s) { return s.id === state.selectedSiteId; }) || state.sites[0];
+        var ref = getBaselineSite();
+        if (!site) {
+          document.getElementById('orb-site-name').textContent = 'No station data';
+          document.getElementById('orb-ward-id').textContent = 'Sign in to load';
+          document.getElementById('orb-prov-badge').textContent = 'UNAVAILABLE';
+          document.getElementById('orb-delta-value').textContent = '—';
+          document.getElementById('orb-baseline-desc').textContent = 'No authenticated database readings loaded';
+          return;
+        }
+        var delta = computeMeasuredUhi(site, state.activeSlot);
+
+        document.getElementById('orb-site-name').textContent = site.name;
+        document.getElementById('orb-ward-id').textContent = 'Site ' + site.code;
+
+        var badge = document.getElementById('orb-prov-badge');
+        var label = site.provenance === 'MEASURED' ? 'MEASURED' : site.provenance === 'MODELED' ? 'MODELED · CONTEXT' : site.provenance === 'SEED' ? 'ILLUSTRATIVE · SEED' : 'UNAVAILABLE';
+        badge.className = 'px-2.5 py-0.5 rounded-full font-mono text-mono-sm ' +
+          (site.provenance === 'MEASURED' ? 'prov-measured' : site.provenance === 'MODELED' ? 'prov-modeled' : site.provenance === 'SEED' ? 'prov-seed' : 'bg-surface-container-high text-on-surface-variant border border-outline-variant');
+        badge.textContent = label;
+
+        var arc = document.getElementById('orb-gauge-arc');
+        var valEl = document.getElementById('orb-delta-value');
+        var descEl = document.getElementById('orb-baseline-desc');
+
+        if (delta === null) {
+          valEl.textContent = 'Unavailable';
+          valEl.className = 'font-mono text-mono-sm text-on-surface-variant tabular-nums';
+          descEl.textContent = 'Non-measured tier (' + site.provenance + ') — excluded from UHI';
+          arc.setAttribute('stroke', '#5C6776');
+          arc.setAttribute('stroke-dashoffset', '314.16');
+          return;
+        }
+
+        var sTemp = site.temps[state.activeSlot].toFixed(1);
+        var rTemp = ref.temps[state.activeSlot].toFixed(1);
+        descEl.textContent = 'Site (' + sTemp + '°C) − ' + ref.name + ' (' + rTemp + '°C)';
+        var sign = delta >= 0 ? '+' : '';
+        valEl.textContent = sign + delta.toFixed(1) + '°C';
+        valEl.className = 'font-mono text-mono-lg tabular-nums ' + (delta >= 2.5 ? 'text-tertiary' : delta <= 0.3 ? 'text-secondary' : 'accent-text');
+
+        var pct = Math.min(1, Math.max(0.08, Math.abs(delta) / 5.0));
+        var offset = 314.16 * (1 - pct);
+        arc.setAttribute('stroke', delta >= 2.5 ? '#E05A47' : delta <= 0.3 ? '#3FA882' : 'var(--uh-accent)');
+        arc.setAttribute('stroke-dashoffset', offset.toFixed(2));
+      }
+
+      // Render KPI Monoliths
+      function renderKpis() {
+        var ref = getBaselineSite();
+        var peakDelta = -99;
+        var peakName = '—';
+        state.sites.forEach(function (s) {
+          var d = computeMeasuredUhi(s, state.activeSlot);
+          if (d !== null && d > peakDelta) {
+            peakDelta = d;
+            peakName = s.name;
+          }
+        });
+        document.getElementById('kpi-peak-uhi').textContent = peakDelta > -99 ? '+' + peakDelta.toFixed(1) + '°C' : 'N/A';
+        document.getElementById('kpi-peak-site').textContent = peakName + ' vs ' + (ref ? ref.name : 'Ref');
+        document.getElementById('kpi-baseline-temp').textContent = ref && typeof ref.temps[state.activeSlot] === 'number' ? ref.temps[state.activeSlot].toFixed(1) + '°C' : 'N/A';
+        document.getElementById('kpi-baseline-label').textContent = ref ? ref.name + ' · green reference' : 'No green reference loaded';
+        document.getElementById('kpi-station-count').textContent = String(state.sites.length);
+        var validReadings = state.sites.filter(function (s) { return typeof s.temps[state.activeSlot] === 'number'; }).length;
+        var measuredReadings = state.sites.filter(function (s) { return s.provenance === 'MEASURED' && typeof s.temps[state.activeSlot] === 'number'; }).length;
+        document.getElementById('kpi-reading-count').textContent = measuredReadings + ' measured readings in selected slot';
+        document.getElementById('active-date-readout').textContent = (state.activeDate || 'No date loaded') + ' · SLOT ' + state.activeSlot;
+        document.getElementById('hero-provenance').textContent = measuredReadings ? 'MEASURED DATABASE READINGS · SLOT ' + state.activeSlot + ' IST' : 'NO MEASURED READINGS · SLOT ' + state.activeSlot;
+      }
+
+      // Render 3D Thermal Prism Relief
+      function renderPrisms() {
+        var stage = document.getElementById('prism-stage');
+        stage.innerHTML = '';
+        if (!state.sites.length) {
+          stage.textContent = 'Sign in to load station readings from the configured database.';
+          document.getElementById('prism-insp-name').textContent = 'No station selected';
+          document.getElementById('prism-insp-meta').textContent = 'Unavailable';
+          document.getElementById('prism-insp-delta').textContent = '—';
+          return;
+        }
+        var ref = getBaselineSite();
+        var refT = ref ? ref.temps[state.activeSlot] : null;
+
+        state.sites.forEach(function (s) {
+          var temp = s.temps[state.activeSlot];
+          var diff = (typeof temp === 'number' && typeof refT === 'number') ? temp - refT : null;
+          var hPct = temp == null ? 0 : diff == null ? 22 : Math.max(22, Math.min(95, 28 + diff * 14));
+          var isSelected = s.id === state.selectedSiteId;
+          var color = s.isRef ? 'rgba(63,168,130,0.65)' : diff !== null && diff >= 2.5 ? 'rgba(224,90,71,0.72)' : 'rgba(var(--uh-accent-rgb), 0.65)';
+
+          var wrap = document.createElement('button');
+          wrap.type = 'button';
+          wrap.className = 'prism-bar-wrap flex-1 h-full flex flex-col items-center justify-end gap-1.5 group focus:outline-none';
+          wrap.innerHTML =
+            '<span class="font-mono text-mono-sm text-on-surface-variant group-hover:text-on-surface tabular-nums">' + (temp == null ? '—' : Number(temp).toFixed(1) + '°') + '</span>' +
+            '<div class="prism-bar w-full max-w-[34px] rounded-t-sm border ' + (isSelected ? 'border-on-surface ring-1 ring-primary' : 'border-white/20') + '" style="height:' + hPct + '%; background: linear-gradient(180deg, ' + color + ' 0%, rgba(12,16,23,0.9) 100%);"></div>' +
+            '<span class="font-mono text-mono-sm text-on-surface-variant truncate max-w-[44px]">' + s.id.replace('BLR-', '') + '</span>';
+
+          wrap.addEventListener('click', function () {
+            selectSite(s.id);
+          });
+          stage.appendChild(wrap);
+        });
+
+        var sel = state.sites.find(function (s) { return s.id === state.selectedSiteId; }) || state.sites[0];
+        var selDelta = computeMeasuredUhi(sel, state.activeSlot);
+        document.getElementById('prism-insp-name').textContent = sel.name;
+        document.getElementById('prism-insp-meta').textContent = sel.id + ' · ' + (sel.temps[state.activeSlot] == null ? 'Unavailable' : Number(sel.temps[state.activeSlot]).toFixed(1) + '°C');
+        document.getElementById('prism-insp-delta').textContent = selDelta !== null ? (selDelta >= 0 ? '+' : '') + selDelta.toFixed(1) + '°C' : sel.provenance;
+      }
+
+      // Render Evidence Table
+      function renderEvidenceTable() {
+        var tbody = document.getElementById('evidence-tbody');
+        tbody.innerHTML = '';
+        var filtered = state.sites.filter(function (s) {
+          return state.provFilter === 'ALL' || s.provenance === state.provFilter;
+        });
+        if (!filtered.length) {
+          var empty = document.createElement('tr');
+          empty.innerHTML = '<td class="px-4 py-6 text-center text-on-surface-variant" colspan="6">No database records loaded. Sign in to retrieve station data.</td>';
+          tbody.appendChild(empty);
+          return;
+        }
+
+        filtered.forEach(function (s) {
+          var temp = s.temps[state.activeSlot];
+          var delta = computeMeasuredUhi(s, state.activeSlot);
+          var provClass = s.provenance === 'MEASURED' ? 'prov-measured' : s.provenance === 'MODELED' ? 'prov-modeled' : s.provenance === 'SEED' ? 'prov-seed' : 'bg-surface-container-high text-on-surface-variant border border-outline-variant';
+          var provLabel = s.provenance === 'MODELED' ? 'MODELED · CONTEXT' : s.provenance === 'SEED' ? 'ILLUSTRATIVE · SEED' : s.provenance === 'MEASURED' ? 'MEASURED' : 'UNAVAILABLE';
+
+          var tr = document.createElement('tr');
+          tr.className = 'cursor-pointer transition-colors duration-state-change ' + (s.id === state.selectedSiteId ? 'bg-surface-container-high' : 'hover:bg-surface-container-high/60');
+          tr.innerHTML =
+            '<td class="px-4 py-3"><div class="font-body text-body-md text-on-surface font-medium">' + s.name + '</div><div class="font-mono text-mono-sm text-on-surface-variant">' + s.id + '</div></td>' +
+            '<td class="px-4 py-3 font-mono text-mono-sm text-on-surface-variant tabular-nums">' + s.code + '</td>' +
+            '<td class="px-4 py-3 font-mono text-mono-sm text-on-surface tabular-nums">' + (temp == null ? '—' : Number(temp).toFixed(1) + '°C') + '</td>' +
+            '<td class="px-4 py-3 font-mono text-mono-sm tabular-nums ' + (delta !== null && delta >= 2.5 ? 'text-tertiary' : 'text-on-surface-variant') + '">' + (delta !== null ? (delta >= 0 ? '+' : '') + delta.toFixed(1) + '°C' : '—') + '</td>' +
+            '<td class="px-4 py-3"><span class="inline-flex px-2.5 py-0.5 rounded-full font-mono text-mono-sm ' + provClass + '">' + provLabel + '</span></td>' +
+            '<td class="px-4 py-3 text-right">' +
+              (s.isRef ? '<span class="font-mono text-mono-sm text-secondary">Baseline</span>' : '<button type="button" data-archive-id="' + s.id + '" class="px-2.5 py-1 rounded bg-surface-low border border-outline-variant font-label text-label-sm text-on-surface-variant hover:text-tertiary hover:border-tertiary">Archive</button>') +
+            '</td>';
+
+          tr.addEventListener('click', function (e) {
+            if (e.target && e.target.getAttribute('data-archive-id')) return;
+            selectSite(s.id);
+          });
+
+          var archBtn = tr.querySelector('[data-archive-id]');
+          if (archBtn) {
+            archBtn.addEventListener('click', async function (e) {
+              e.stopPropagation();
+              if (!requireAdmin()) return;
+              try {
+                await api('/api/sites/' + s.id + '/archive', { method: 'POST', body: {} });
+                showToast('Archived station ' + s.name + ' (' + s.id + ').', 'ok');
+                await loadBootstrap();
+              } catch (err) {
+                showToast('Archive failed: ' + err.message, 'error');
+              }
+            });
+          }
+          tbody.appendChild(tr);
+        });
+      }
+
+      // Render 24h Wave SVG
+      function renderWaveChart() {
+        var site = state.sites.find(function (s) { return s.id === state.selectedSiteId; }) || state.sites[0];
+        var ref = getBaselineSite();
+        if (!site) {
+          document.getElementById('wave-site-path').setAttribute('d', '');
+          document.getElementById('wave-baseline-path').setAttribute('d', '');
+          document.getElementById('wave-site-legend').textContent = 'No data loaded';
+          return;
+        }
+        function mapY(temp) {
+          var clamped = Math.max(20, Math.min(39, temp));
+          return 140 - ((clamped - 20) / 19) * 115;
+        }
+        var xs = [62, 180, 295];
+        var trend = state.trendSiteId === site.id ? state.trend : null;
+        function path(values) {
+          var segments = [];
+          var segment = [];
+          (values || []).slice(0, 3).forEach(function (value, index) {
+            if (typeof value === 'number') segment.push(xs[index] + ',' + mapY(value).toFixed(1));
+            else if (segment.length) { segments.push('M ' + segment.join(' L ')); segment = []; }
+          });
+          if (segment.length) segments.push('M ' + segment.join(' L '));
+          return segments.join(' ');
+        }
+        document.getElementById('wave-site-path').setAttribute('d', path(trend && trend.siteMeasured));
+        document.getElementById('wave-baseline-path').setAttribute('d', path(trend && trend.referenceMeasured));
+        document.getElementById('wave-site-legend').textContent = site.name + ' · measured';
+        document.getElementById('wave-baseline-legend').textContent = (trend && trend.referenceName || 'Green reference') + ' · measured';
+      }
+
+      async function loadTrend() {
+        var site = state.sites.find(function (s) { return s.id === state.selectedSiteId; });
+        if (!site || !state.activeDate) {
+          state.trend = null;
+          state.trendSiteId = null;
+          renderWaveChart();
+          return;
+        }
+        var id = site.id;
+        var date = state.activeDate;
+        try {
+          var data = await api('/api/sites/' + encodeURIComponent(id) + '/trend?date=' + encodeURIComponent(date));
+          if (String(state.selectedSiteId) !== id || state.activeDate !== date) return;
+          state.trend = data;
+          state.trendSiteId = id;
+          renderWaveChart();
+        } catch (err) {
+          state.trend = null;
+          state.trendSiteId = id;
+          renderWaveChart();
+        }
+      }
+
+      // Render Report History & PDF Snapshot Export Manager
+      function downloadReportFile(r) {
+        try {
+          fetch(API_BASE + '/api/reports/' + r.id + '/pdf', { credentials: 'include' }).then(function (res) {
+            if (!res.ok) throw new Error('Download failed: ' + res.status);
+            return res.blob();
+          }).then(function (blob) {
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = r.id + '.pdf';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+            showToast('Downloaded snapshot ' + r.id, 'ok');
+          }).catch(function (err) {
+            showToast('Download failed: ' + err.message, 'error');
+          });
+        } catch (err) {}
+      }
+
+      var activePreviewReport = null;
+      function openReportPreview(r) {
+        activePreviewReport = r;
+        document.getElementById('rpt-preview-title').textContent = r.id;
+        document.getElementById('rpt-preview-body').innerHTML =
+          '<div>Date: <span class="text-on-surface">' + r.date + '</span></div>' +
+          '<div>Time Slot: <span class="text-on-surface">' + r.slot + ' IST</span></div>' +
+          '<div>Generated: <span class="text-on-surface">' + r.createdAt + '</span></div>' +
+          '<div>Stations Included: <span class="text-on-surface">' + state.sites.length + ' (243 Ward Context)</span></div>' +
+          '<div>Status: <span class="text-secondary">' + r.status + '</span></div>';
+        document.getElementById('report-preview-modal').classList.remove('hidden');
+      }
+
+      function renderReports() {
+        var list = document.getElementById('report-history-list');
+        var query = (document.getElementById('report-search-input') ? document.getElementById('report-search-input').value : '').trim().toLowerCase();
+        var filtered = state.reports.filter(function (r) {
+          return !query || r.id.toLowerCase().indexOf(query) !== -1 || r.slot.toLowerCase().indexOf(query) !== -1 || r.date.indexOf(query) !== -1;
+        });
+        var pill = document.getElementById('report-count-pill');
+        if (pill) pill.textContent = filtered.length + (filtered.length === 1 ? ' Snapshot' : ' Snapshots');
+        list.innerHTML = '';
+        if (!filtered.length) {
+          list.textContent = 'No report snapshots are stored in the configured database.';
+          return;
+        }
+        filtered.forEach(function (r) {
+          var row = document.createElement('div');
+          row.className = 'p-3 rounded-lg bg-surface-container-high border border-outline-variant flex flex-wrap items-center justify-between gap-3';
+          row.innerHTML =
+            '<div>' +
+              '<div class="font-mono text-mono-sm text-on-surface">' + r.id + '</div>' +
+              '<div class="font-body text-body-sm text-on-surface-variant">' + r.date + ' · Slot ' + r.slot + ' · ' + r.createdAt + '</div>' +
+            '</div>' +
+            '<div class="flex items-center gap-1.5">' +
+              '<button type="button" data-prev-report="' + r.id + '" class="px-2.5 py-1.5 rounded bg-surface-low border border-outline-variant font-label text-label-sm text-on-surface-variant hover:text-on-surface">Preview</button>' +
+              '<button type="button" data-dl-report="' + r.id + '" class="px-2.5 py-1.5 rounded bg-surface-low border border-outline-variant font-label text-label-sm text-on-surface hover:border-primary">Download PDF</button>' +
+            '</div>';
+          row.querySelector('[data-prev-report]').addEventListener('click', function () { openReportPreview(r); });
+          row.querySelector('[data-dl-report]').addEventListener('click', function () { downloadReportFile(r); });
+          list.appendChild(row);
+        });
+      }
+
+      // Map Initialization (Leaflet preferCanvas + 243-ward grid fallback)
+      var leafletMap = null;
+      var markerLayer = null;
+      var wardLayer = null;
+      var mapInitRequested = false;
+      var leafletLoadPromise = null;
+
+      function ensureLeaflet() {
+        if (window.L) return Promise.resolve();
+        if (leafletLoadPromise) return leafletLoadPromise;
+        leafletLoadPromise = new Promise(function (resolve, reject) {
+          var css = document.createElement('link');
+          css.rel = 'stylesheet';
+          css.href = '/map/leaflet/leaflet.css';
+          var script = document.createElement('script');
+          script.src = '/map/leaflet/leaflet.js';
+          var cssReady = false;
+          var scriptReady = false;
+          var failed = false;
+          function ready() { if (cssReady && scriptReady && !failed) resolve(); }
+          css.onload = function () { cssReady = true; ready(); };
+          script.onload = function () { scriptReady = true; ready(); };
+          css.onerror = script.onerror = function () {
+            if (failed) return;
+            failed = true;
+            reject(new Error('Local map library could not be loaded.'));
+          };
+          document.head.appendChild(css);
+          document.head.appendChild(script);
+        });
+        return leafletLoadPromise;
+      }
+
+      function initMap() {
+        if (mapInitRequested) return;
+        mapInitRequested = true;
+        var mapEl = document.getElementById('bengaluru-map');
+        function initializeWhenVisible() {
+          ensureLeaflet().then(initializeMapNow).catch(function () {
+            initializeMapFallback();
+          });
+        }
+        if ('IntersectionObserver' in window) {
+          var observer = new IntersectionObserver(function (entries) {
+            if (entries.some(function (entry) { return entry.isIntersecting; })) {
+              observer.disconnect();
+              initializeWhenVisible();
+            }
+          }, { rootMargin: '160px 0px' });
+          observer.observe(mapEl);
+        } else {
+          window.setTimeout(initializeWhenVisible, 250);
+        }
+      }
+
+      function initializeMapFallback() {
+        document.getElementById('bengaluru-map').classList.add('hidden');
+        document.getElementById('fallback-ward-canvas').classList.remove('hidden');
+        drawFallbackWardCanvas();
+      }
+
+      function initializeMapNow() {
+        var mapEl = document.getElementById('bengaluru-map');
+        var fallbackCanvas = document.getElementById('fallback-ward-canvas');
+
+        if (window.L) {
+          try {
+            leafletMap = L.map('bengaluru-map', { preferCanvas: true, zoomControl: true, attributionControl: false }).setView([12.9716, 77.5946], 11);
+
+            var loadWards = function () {
+              fetch('/map/city-scale-wards.geojson').then(function (r) { return r.json(); }).then(function (wards) {
+                if (!wards || !wards.features) return;
+                var drawWards = function () { wardLayer = L.geoJSON(wards, { style: function (feature) {
+                  var p = feature.properties || {};
+                  var value = Number(p.modeled_mean_lst_c);
+                  return { color: '#60717e', weight: 0.5, fillColor: Number.isFinite(value) ? (value >= 34 ? '#e05a47' : value >= 31 ? '#c9974a' : '#3fa882') : '#5ac8d8', fillOpacity: 0.26 };
+                }, onEachFeature: function (feature, layer) {
+                  var p = feature.properties || {};
+                  var name = p.KGISWardName || p.KGISWardNo || 'Ward';
+                  var lst = p.modeled_mean_lst_c;
+                  layer.bindPopup(String(name) + (lst == null ? '' : '<br>Modeled LST (RF): ' + Number(lst).toFixed(1) + '°C'));
+                }}).addTo(leafletMap);
+                var bounds = wardLayer.getBounds();
+                if (bounds.isValid()) leafletMap.fitBounds(bounds, { padding: [12, 12] });
+                };
+                if (window.requestIdleCallback) window.requestIdleCallback(drawWards, { timeout: 1200 });
+                else window.setTimeout(drawWards, 80);
+              }).catch(function (e) { console.error('Could not load produced ward geometry', e); });
+            };
+            if ('IntersectionObserver' in window) {
+              var mapObserver = new IntersectionObserver(function (entries) {
+                if (entries.some(function (entry) { return entry.isIntersecting; })) {
+                  mapObserver.disconnect();
+                  loadWards();
+                }
+              }, { rootMargin: '120px' });
+              mapObserver.observe(mapEl);
+            } else window.setTimeout(loadWards, 400);
+            markerLayer = L.layerGroup().addTo(leafletMap);
+            updateMapMarkers();
+            return;
+          } catch (e) {}
+        }
+
+        // Offline/Sandboxed Canvas 243-Ward Fallback
+        mapEl.classList.add('hidden');
+        fallbackCanvas.classList.remove('hidden');
+        drawFallbackWardCanvas();
+      }
+
+      function drawFallbackWardCanvas() {
+        var canvas = document.getElementById('fallback-ward-canvas');
+        if (!canvas || canvas.classList.contains('hidden')) return;
+        var rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width || 700;
+        canvas.height = rect.height || 410;
+        var ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Show real stations only when the authenticated API has returned them.
+        state.sites.forEach(function (s) {
+          var px = ((s.lng - 77.48) / 0.30) * (canvas.width - 80) + 40;
+          var py = (1 - (s.lat - 12.82) / 0.24) * (canvas.height - 60) + 30;
+          var delta = computeMeasuredUhi(s, state.activeSlot);
+          ctx.beginPath();
+          ctx.arc(px, py, s.id === state.selectedSiteId ? 8 : 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = s.isRef ? '#3FA882' : (delta !== null && delta >= 2.5) ? '#E05A47' : '#5AC8D8';
+          ctx.fill();
+          ctx.strokeStyle = '#F3F5F8';
+          ctx.lineWidth = s.id === state.selectedSiteId ? 2 : 1;
+          ctx.stroke();
+        });
+      }
+
+      function updateMapMarkers() {
+        if (leafletMap && markerLayer) {
+          markerLayer.clearLayers();
+          state.sites.forEach(function (s) {
+            var delta = computeMeasuredUhi(s, state.activeSlot);
+            var col = s.isRef ? '#3FA882' : (delta !== null && delta >= 2.5) ? '#E05A47' : '#5AC8D8';
+            var marker = L.circleMarker([s.lat, s.lng], {
+              radius: s.id === state.selectedSiteId ? 9 : 6,
+              color: '#F3F5F8',
+              weight: s.id === state.selectedSiteId ? 2 : 1,
+              fillColor: col,
+              fillOpacity: 0.9
+            }).bindPopup('<strong>' + s.name + '</strong><br>Temp: ' + (s.temps[state.activeSlot] == null ? 'Unavailable' : Number(s.temps[state.activeSlot]).toFixed(1) + '°C'));
+            marker.on('click', function () { selectSite(s.id); });
+            marker.addTo(markerLayer);
+          });
+        } else {
+          drawFallbackWardCanvas();
+        }
+      }
+
+      function selectSite(siteId) {
+        state.selectedSiteId = siteId;
+        state.trend = null;
+        state.trendSiteId = null;
+        var site = state.sites.find(function (s) { return s.id === siteId; });
+        if (leafletMap && site) {
+          leafletMap.flyTo([site.lat, site.lng], 13, { duration: state.reduceMotion ? 0 : 0.6 });
+        }
+        refreshAll();
+        loadTrend();
+      }
+
+      function refreshAll() {
+        renderKpis();
+        renderTrendOrb();
+        renderPrisms();
+        renderEvidenceTable();
+        renderWaveChart();
+        renderReports();
+        updateMapMarkers();
+        updateWhatIf();
+      }
+
+      async function loadBootstrap() {
+        try {
+          var queryDate = state.activeDate ? '&date=' + encodeURIComponent(state.activeDate) : '';
+          var data = await api('/api/bootstrap?slot=' + encodeURIComponent(state.activeSlot) + queryDate);
+          if (!state.activeDate && data.latestDate) {
+            state.activeDate = data.latestDate;
+            document.getElementById('export-date-input').value = data.latestDate;
+            return loadBootstrap();
+          }
+          if (!state.activeDate) state.activeDate = data.date;
+          // Backend returns sites with temperatures per slot; normalize into state.sites shape
+          var sites = (data.sites || []).map(function (s) {
+            return {
+              id: String(s.id),
+              code: s.code,
+              name: s.name,
+              lat: s.latitude,
+              lng: s.longitude,
+              provenance: s.provenance,
+              isRef: s.reference === true || s.areaType === 'Green/Reference',
+              temperatureC: s.temperatureC,
+              uhiC: s.uhiC,
+              areaType: s.areaType,
+              vegetation: s.vegetation,
+              builtUp: s.builtUp,
+              roadCoverage: s.roadCoverage,
+              traffic: s.traffic,
+              temps: {}
+            };
+          });
+          (data.sites || []).forEach(function (s, idx) {
+            sites[idx].temps[state.activeSlot] = s.temperatureC == null ? null : Number(s.temperatureC);
+          });
+          var ref = sites.find(function (s) { return s.isRef; });
+          if (ref && data.baseline) ref.temps[state.activeSlot] = data.baseline.temperatureC == null ? null : Number(data.baseline.temperatureC);
+          state.sites = sites;
+          if (!sites.some(function (s) { return s.id === state.selectedSiteId; })) state.selectedSiteId = sites.length ? sites[0].id : null;
+          if (data.date) state.activeDate = data.date;
+          if (data.date) document.getElementById('export-date-input').value = data.date;
+          state.session = data.session || { authenticated: false, readOnly: true };
+          state.authRole = state.session.authenticated ? (state.session.role === 'admin' ? 'admin' : 'analyst') : 'unauthenticated';
+          state.readOnly = state.authRole !== 'admin';
+          updateAuthUI();
+          renderKpis();
+          renderTrendOrb();
+          renderPrisms();
+          renderEvidenceTable();
+          renderWaveChart();
+          renderReports();
+          updateMapMarkers();
+          updateWhatIf();
+          loadTrend();
+          var siteSelect = document.getElementById('input-site-id');
+          siteSelect.replaceChildren();
+          if (!sites.length) {
+            var noStations = document.createElement('option');
+            noStations.value = '';
+            noStations.textContent = 'No database stations available';
+            siteSelect.appendChild(noStations);
+          }
+          sites.forEach(function (site) {
+            var option = document.createElement('option');
+            option.value = site.id;
+            option.textContent = site.code + ' · ' + site.name + (site.isRef ? ' · Reference' : '');
+            siteSelect.appendChild(option);
+          });
+          if (state.selectedSiteId) siteSelect.value = state.selectedSiteId;
+          showToast('Loaded ' + state.sites.length + ' database locations · ' + state.activeSlot, 'ok');
+          if (!state.reportsLoaded) {
+            state.reportsLoaded = true;
+            await loadReports();
+          }
+        } catch (err) {
+          if (err.status === 401) {
+            state.authRole = 'unauthenticated';
+            state.readOnly = true;
+            updateAuthUI();
+            document.getElementById('auth-modal').classList.remove('hidden');
+          } else {
+            showToast('Bootstrap failed: ' + err.message, 'error');
+            document.getElementById('api-banner').classList.remove('hidden');
+          }
+        }
+      }
+
+      async function loadReports() {
+        try {
+          var data = await api('/api/reports');
+          state.reports = (data.reports || []).map(function (r) {
+            return {
+              id: r.id,
+              date: r.selectedDate,
+              slot: r.slot,
+              createdAt: r.generatedAt,
+              status: r.available ? 'READY' : 'UNAVAILABLE'
+            };
+          });
+          renderReports();
+        } catch (err) {
+          state.reports = [];
+          state.reportsLoaded = false;
+          renderReports();
+        }
+      }
+
+      async function loadCityMetrics() {
+        try {
+          var summary = await api('/api/city/summary');
+          var model = summary.models && summary.models.gradientBoosting;
+          if (!model) throw new Error('Gradient Boosting metrics missing');
+          document.getElementById('city-model-r2').textContent = 'R² ' + Number(model.r2).toFixed(3);
+          document.getElementById('city-model-rmse').textContent = 'RMSE ' + Number(model.rmseC).toFixed(3) + '°C · 5 km blocks';
+          document.getElementById('dd-scene-id').textContent = summary.sceneId;
+          document.getElementById('dd-scene-date').textContent = summary.date;
+          document.getElementById('dd-model-r2').textContent = Number(model.r2).toFixed(3);
+          document.getElementById('dd-model-rmse').textContent = Number(model.rmseC).toFixed(3) + '°C';
+        } catch (err) {
+          document.getElementById('city-model-r2').textContent = 'Unavailable';
+          document.getElementById('city-model-rmse').textContent = 'Landsat metrics unavailable';
+        }
+      }
+
+      async function refreshHealth() {
+        var text = document.getElementById('health-text');
+        var dot = document.getElementById('health-dot');
+        try {
+          var health = await api('/api/health');
+          var ok = health.ok && health.database;
+          text.textContent = ok ? 'API online · Supabase connected' : 'API online · Supabase unavailable';
+          dot.className = 'w-2 h-2 rounded-full ' + (ok ? 'bg-secondary' : 'bg-tertiary');
+          document.getElementById('api-banner').classList.toggle('hidden', !!ok);
+          return !!ok;
+        } catch (err) {
+          text.textContent = 'Backend unavailable · Retry';
+          dot.className = 'w-2 h-2 rounded-full bg-tertiary';
+          document.getElementById('api-banner').classList.remove('hidden');
+          return false;
+        }
+      }
+
+      // Theme Switcher
+      document.querySelectorAll('[data-theme-btn]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var t = btn.getAttribute('data-theme-btn');
+          state.theme = t;
+          if (t === 'obsidian') document.documentElement.removeAttribute('data-theme');
+          else document.documentElement.setAttribute('data-theme', t);
+          document.querySelectorAll('[data-theme-btn]').forEach(function (b) {
+            b.className = b.getAttribute('data-theme-btn') === t
+              ? 'px-2.5 py-1 rounded-full font-label text-label-sm bg-surface-container-high text-on-surface'
+              : 'px-2.5 py-1 rounded-full font-label text-label-sm text-on-surface-variant hover:text-on-surface';
+          });
+          showToast('Theme switched to ' + t.charAt(0).toUpperCase() + t.slice(1) + '.', 'ok');
+        });
+      });
+
+      // Slot Switcher
+      document.querySelectorAll('[data-slot-btn]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.activeSlot = btn.getAttribute('data-slot-btn');
+          document.querySelectorAll('[data-slot-btn]').forEach(function (b) {
+            b.className = b.getAttribute('data-slot-btn') === state.activeSlot
+              ? 'px-3 py-1 rounded-full font-mono text-mono-sm bg-surface-container-high text-on-surface'
+              : 'px-3 py-1 rounded-full font-mono text-mono-sm text-on-surface-variant hover:text-on-surface';
+          });
+          loadBootstrap();
+        });
+      });
+
+      // Provenance Filter
+      document.getElementById('prov-filter').addEventListener('change', function (e) {
+        state.provFilter = e.target.value;
+        renderEvidenceTable();
+      });
+
+      // Workbench Drawer
+      var drawer = document.getElementById('workbench-drawer');
+      var drawerBackdrop = document.getElementById('drawer-backdrop');
+      var deepDiveDrawer = null;
+      var drawerReturnFocus = null;
+      function openDrawer(target, trigger) {
+        if (!target) return;
+        drawerReturnFocus = trigger || document.activeElement;
+        drawer.classList.remove('open');
+        drawer.setAttribute('aria-hidden', 'true');
+        if (deepDiveDrawer) {
+          deepDiveDrawer.classList.remove('open');
+          deepDiveDrawer.setAttribute('aria-hidden', 'true');
+        }
+        target.classList.add('open');
+        target.setAttribute('aria-hidden', 'false');
+        drawerBackdrop.classList.add('active');
+        var closeButton = target.querySelector('button[aria-label^="Close"]');
+        if (closeButton) closeButton.focus();
+      }
+      function closeDrawers(restoreFocus) {
+        drawer.classList.remove('open');
+        drawer.setAttribute('aria-hidden', 'true');
+        if (deepDiveDrawer) {
+          deepDiveDrawer.classList.remove('open');
+          deepDiveDrawer.setAttribute('aria-hidden', 'true');
+        }
+        drawerBackdrop.classList.remove('active');
+        if (restoreFocus !== false && drawerReturnFocus && drawerReturnFocus.focus) drawerReturnFocus.focus();
+        drawerReturnFocus = null;
+      }
+      document.getElementById('open-workbench-btn').addEventListener('click', function () { openDrawer(drawer, this); });
+      document.getElementById('close-workbench-btn').addEventListener('click', function () { closeDrawers(); });
+      drawerBackdrop.addEventListener('click', function () { closeDrawers(); });
+
+      // Auth State Machine
+      var authModal = document.getElementById('auth-modal');
+      document.getElementById('close-auth-modal').addEventListener('click', function () { authModal.classList.add('hidden'); });
+      authModal.addEventListener('click', function (event) { if (event.target === authModal) authModal.classList.add('hidden'); });
+      document.getElementById('report-preview-modal').addEventListener('click', function (event) { if (event.target === this) this.classList.add('hidden'); });
+      document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape') return;
+        authModal.classList.add('hidden');
+        document.getElementById('report-preview-modal').classList.add('hidden');
+        closeDrawers(false);
+      });
+      function updateAuthUI() {
+        var pill = document.getElementById('auth-pill-label');
+        var note = document.getElementById('drawer-role-note');
+        if (state.authRole === 'admin') {
+          pill.textContent = 'Admin · Full Access';
+          note.textContent = 'Role: Admin · Full Mutating Access';
+        } else if (state.authRole === 'analyst') {
+          pill.textContent = 'Analyst · Read-Only';
+          note.textContent = 'Role: Analyst · Read-Only';
+        } else {
+          pill.textContent = 'Sign in';
+          note.textContent = 'Role: Unauthenticated · Read-Only';
+        }
+        document.getElementById('auth-logout-btn').classList.toggle('hidden', state.authRole === 'unauthenticated');
+      }
+      document.getElementById('auth-pill-btn').addEventListener('click', function () { authModal.classList.remove('hidden'); });
+      document.getElementById('auth-login-form').addEventListener('submit', async function (event) {
+          event.preventDefault();
+          var username = document.getElementById('auth-username').value.trim();
+          var password = document.getElementById('auth-password').value;
+          try {
+            await api('/api/auth/login', { method: 'POST', body: { username: username, password: password } });
+            var sess = await api('/api/session');
+            state.authRole = sess.authenticated ? (sess.role === 'admin' ? 'admin' : 'analyst') : 'unauthenticated';
+            state.readOnly = state.authRole !== 'admin';
+            updateAuthUI();
+            authModal.classList.add('hidden');
+            showToast('Signed in as ' + state.authRole.toUpperCase(), 'ok');
+            document.getElementById('auth-password').value = '';
+            await loadBootstrap();
+          } catch (err) {
+            showToast('Login failed: ' + err.message, 'error');
+          }
+      });
+      document.getElementById('auth-logout-btn').addEventListener('click', async function () {
+        try {
+          await api('/api/auth/logout', { method: 'POST' });
+          state.authRole = 'unauthenticated';
+          state.readOnly = true;
+          state.sites = [];
+          state.reports = [];
+          updateAuthUI();
+          refreshAll();
+          authModal.classList.add('hidden');
+          showToast('Signed out.', 'ok');
+        } catch (err) { showToast('Sign out failed: ' + err.message, 'error'); }
+      });
+
+      // Save Reading
+      document.getElementById('save-reading-form').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!requireAdmin()) return;
+        var siteId = document.getElementById('input-site-id').value;
+        var tempC = parseFloat(document.getElementById('input-temp-c').value);
+        var site = state.sites.find(function (s) { return s.id === siteId; });
+        if (site && !isNaN(tempC)) {
+          try {
+            await api('/api/readings', {
+              method: 'POST',
+              body: { locationId: parseInt(siteId), temperatureC: tempC, recordedAt: state.activeDate + 'T' + state.activeSlot + ':00+05:30', source: 'Manual' }
+            });
+            showToast('Saved ' + tempC.toFixed(1) + '°C for ' + site.name + ' (' + state.activeSlot + ').', 'ok');
+            await loadBootstrap();
+          } catch (err) {
+            showToast('Save failed: ' + err.message, 'error');
+          }
+        }
+      });
+
+      // Import CSV
+      document.getElementById('import-csv-btn').addEventListener('click', async function () {
+        if (!requireAdmin()) return;
+        var csv = document.getElementById('csv-input').value.trim();
+        if (!csv) { showToast('Paste CSV first.', 'warn'); return; }
+        try {
+          var result = await api('/api/import-csv', { method: 'POST', body: { csv: csv } });
+          document.getElementById('csv-result-inline').textContent = result.imported + ' inserted · ' + result.duplicates + ' dup · ' + (result.errors && result.errors.length || 0) + ' err';
+          showToast('CSV Import: ' + result.imported + ' inserted, ' + result.duplicates + ' duplicates, ' + (result.errors && result.errors.length || 0) + ' errors.', 'ok');
+          await loadBootstrap();
+        } catch (err) {
+          showToast('CSV import failed: ' + err.message, 'error');
+        }
+      });
+
+      // Report Preview Modal & Search
+      document.getElementById('close-rpt-preview').addEventListener('click', function () {
+        document.getElementById('report-preview-modal').classList.add('hidden');
+      });
+      document.getElementById('rpt-preview-dl-btn').addEventListener('click', function () {
+        if (activePreviewReport) downloadReportFile(activePreviewReport);
+      });
+      document.getElementById('report-search-input').addEventListener('input', function () {
+        renderReports();
+      });
+
+      // Export PDF (reads selected date & slot)
+      document.getElementById('export-pdf-btn').addEventListener('click', async function () {
+        if (!requireAdmin()) return;
+        var dt = document.getElementById('export-date-input').value || state.activeDate;
+        var sl = document.getElementById('export-slot-select').value || state.activeSlot;
+        try {
+          var snap = await api('/api/reports', { method: 'POST', body: { date: dt, slot: sl } });
+          showToast('Exported snapshot ' + snap.id + ' (' + dt + ' · ' + sl + ').', 'ok');
+          state.reportsLoaded = false;
+          await loadBootstrap();
+        } catch (err) {
+          showToast('Export failed: ' + err.message, 'error');
+        }
+      });
+
+      // What-If Cooling Scenario Simulator (Debounced 120ms, never persisted)
+      var whatIfTimer = null;
+      var scenarios = {
+        baseline: { c: 0, a: 0, p: 0 },
+        canopy: { c: 10, a: 0, p: 0 },
+        albedo: { c: 0, a: 25, p: 0 },
+        civic: { c: 10, a: 20, p: 15 }
+      };
+      var whatIfRequestId = 0;
+      async function updateWhatIf() {
+        var requestId = ++whatIfRequestId;
+        var sel = state.sites.find(function (s) { return s.id === state.selectedSiteId; }) || state.sites[0];
+        if (sel) {
+          var canopyLimit = Math.max(0, Math.min(45, Math.floor(100 - Number(sel.vegetation) - Number(sel.builtUp) - Number(sel.roadCoverage))));
+          var canopyInput = document.getElementById('slider-canopy');
+          canopyInput.max = String(canopyLimit);
+          if (Number(canopyInput.value) > canopyLimit) canopyInput.value = String(canopyLimit);
+        }
+        var c = parseInt(document.getElementById('slider-canopy').value, 10);
+        var a = parseInt(document.getElementById('slider-albedo').value, 10);
+        var p = parseInt(document.getElementById('slider-paving').value, 10);
+        document.getElementById('val-canopy').textContent = '+' + c + '%';
+        document.getElementById('val-albedo').textContent = '+' + a + '%';
+        document.getElementById('val-paving').textContent = '+' + p + '%';
+        document.getElementById('whatif-target-ward').textContent = sel ? 'Site ' + sel.code + ' · ' + sel.name : 'No site selected';
+        document.getElementById('bar-canopy').style.width = (c / Math.max(1, Number(document.getElementById('slider-canopy').max)) * 100) + '%';
+        document.getElementById('bar-albedo').style.width = (a / Math.max(1, Number(document.getElementById('slider-albedo').max)) * 100) + '%';
+        document.getElementById('bar-paving').style.width = (p / Math.max(1, Number(document.getElementById('slider-paving').max)) * 100) + '%';
+        if (!sel || sel.uhiC == null) {
+          document.getElementById('whatif-tier-badge').textContent = 'Unavailable';
+          document.getElementById('whatif-index-val').textContent = 'No measured UHI pair';
+          document.getElementById('whatif-relief-val').textContent = 'No scenario result';
+          document.getElementById('whatif-rec').textContent = 'A time-matched measured green-reference pair is required before scoring a site scenario.';
+          return;
+        }
+        document.getElementById('whatif-tier-badge').textContent = 'Calculating…';
+        document.getElementById('whatif-index-val').textContent = 'Waiting for screening model';
+        document.getElementById('whatif-relief-val').textContent = 'No temperature forecast';
+        try {
+          var result = await api('/api/what-if', { method: 'POST', body: {
+            locationId: Number(sel.id),
+            observedUhi: Number(sel.uhiC),
+            vegetation: Number(sel.vegetation) + c,
+            builtMitigation: a,
+            pavementAdoption: p,
+            traffic: Number(sel.traffic)
+          } });
+          if (requestId !== whatIfRequestId) return;
+          var delta = Number(result.delta);
+          document.getElementById('whatif-tier-badge').textContent = result.scenarioTier;
+          document.getElementById('whatif-index-val').textContent = Number(result.baselineScore).toFixed(1) + ' → ' + Number(result.scenarioScore).toFixed(1) + ' priority points';
+          document.getElementById('whatif-relief-val').textContent = 'Priority change: ' + (delta > 0 ? '+' : '') + delta + ' points';
+          document.getElementById('whatif-rec').textContent = result.label + ' Scenario scoring does not estimate temperature change.';
+        } catch (err) {
+          if (requestId !== whatIfRequestId) return;
+          document.getElementById('whatif-tier-badge').textContent = 'Unavailable';
+          document.getElementById('whatif-index-val').textContent = 'Scenario could not be scored';
+          document.getElementById('whatif-relief-val').textContent = 'No temperature forecast';
+          document.getElementById('whatif-rec').textContent = err.message;
+        }
+      }
+      ['slider-canopy', 'slider-albedo', 'slider-paving'].forEach(function (id) {
+        document.getElementById(id).addEventListener('input', function () {
+          clearTimeout(whatIfTimer);
+          whatIfTimer = setTimeout(updateWhatIf, 180);
+        });
+      });
+      document.querySelectorAll('[data-scenario]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var key = btn.getAttribute('data-scenario');
+          var sc = scenarios[key];
+          if (!sc) return;
+          document.getElementById('slider-canopy').value = sc.c;
+          document.getElementById('slider-albedo').value = sc.a;
+          document.getElementById('slider-paving').value = sc.p;
+          document.querySelectorAll('[data-scenario]').forEach(function (b) {
+            b.className = b.getAttribute('data-scenario') === key
+              ? 'px-2.5 py-1 rounded-full bg-surface-container-high border border-outline-variant font-label text-label-sm text-on-surface hover:border-primary'
+              : 'px-2.5 py-1 rounded-full bg-surface-low border border-outline-variant font-label text-label-sm text-on-surface-variant hover:text-on-surface';
+          });
+          updateWhatIf();
+        });
+      });
+      document.getElementById('whatif-reset-btn').addEventListener('click', function () {
+        document.getElementById('slider-canopy').value = 0;
+        document.getElementById('slider-albedo').value = 0;
+        document.getElementById('slider-paving').value = 0;
+        updateWhatIf();
+        showToast('Scenario reset to baseline screening values.', 'ok');
+      });
+
+      // Ward Thermal Anomaly & Landsat Metrics Deep-Dive Drawer
+      deepDiveDrawer = document.getElementById('ward-deepdive-drawer');
+      function openWardDeepDive(site) {
+        var s = site || state.sites.find(function (x) { return x.id === state.selectedSiteId; }) || state.sites[0];
+        if (!s) { showToast('Sign in and load station data first.', 'warn'); return; }
+        document.getElementById('dd-ward-title').textContent = 'Site ' + s.code + ' · ' + s.name;
+        document.getElementById('dd-lst-temp').textContent = s.temps[state.activeSlot] == null ? 'Unavailable' : Number(s.temps[state.activeSlot]).toFixed(1) + '°C';
+        document.getElementById('dd-lst-anomaly').textContent = s.uhiC == null ? 'Unavailable' : (s.uhiC >= 0 ? '+' : '') + Number(s.uhiC).toFixed(1) + '°C';
+        document.getElementById('dd-impervious').textContent = s.builtUp == null ? 'Unavailable' : Number(s.builtUp).toFixed(1) + '%';
+        document.getElementById('dd-canopy').textContent = s.vegetation == null ? 'Unavailable' : Number(s.vegetation).toFixed(1) + '%';
+        openDrawer(deepDiveDrawer, document.activeElement);
+      }
+      document.getElementById('open-ward-deepdive-btn').addEventListener('click', function () { openWardDeepDive(); });
+      document.getElementById('close-deepdive-btn').addEventListener('click', function () { closeDrawers(); });
+      document.getElementById('dd-load-whatif-btn').addEventListener('click', function () {
+        closeDrawers(false);
+        updateWhatIf();
+        document.getElementById('sec-screening').scrollIntoView({ behavior: state.reduceMotion ? 'auto' : 'smooth' });
+        showToast('Loaded ward context into What-If Cooling Simulator.', 'ok');
+      });
+
+      // Map Reset
+      document.getElementById('map-reset-btn').addEventListener('click', function () {
+        if (leafletMap) leafletMap.flyTo([12.9716, 77.5946], 11, { duration: state.reduceMotion ? 0 : 0.6 });
+        else drawFallbackWardCanvas();
+      });
+
+      // Health Check Pill
+      document.getElementById('health-pill').addEventListener('click', async function () {
+        try {
+          var ok = await refreshHealth();
+          showToast(ok ? 'Supabase database connection is healthy.' : 'Supabase database connection is unavailable.', ok ? 'ok' : 'error');
+        } catch (err) {
+          showToast('Health check failed: ' + err.message, 'error');
+        }
+      });
+      document.getElementById('api-retry-btn').addEventListener('click', async function () {
+        if (await refreshHealth()) {
+          document.getElementById('api-banner').classList.add('hidden');
+          if (state.authRole !== 'unauthenticated') loadBootstrap();
+        }
+      });
+
+      // Reduce Motion Toggle & Ambient Spatial Canvas
+      var rmBtn = document.getElementById('reduce-motion-btn');
+      var animFrameId = null;
+      document.body.classList.toggle('reduce-motion', state.reduceMotion);
+      rmBtn.setAttribute('aria-pressed', String(state.reduceMotion));
+      rmBtn.querySelector('span:last-child').textContent = state.reduceMotion ? 'Motion: Off' : 'Motion: On';
+      rmBtn.addEventListener('click', function () {
+        state.reduceMotion = !state.reduceMotion;
+        document.body.classList.toggle('reduce-motion', state.reduceMotion);
+        rmBtn.setAttribute('aria-pressed', String(state.reduceMotion));
+        rmBtn.querySelector('span:last-child').textContent = state.reduceMotion ? 'Motion: Off' : 'Motion: On';
+        if (state.reduceMotion && animFrameId) {
+          cancelAnimationFrame(animFrameId);
+          animFrameId = null;
+          spatialCanvasRunning = false;
+        }
+        else if (!state.reduceMotion) startSpatialCanvas();
+      });
+
+      // 3D Tilt Physics (rAF on currently hovered card only)
+      document.querySelectorAll('.tilt-card').forEach(function (card) {
+        var raf = null;
+        card.addEventListener('mousemove', function (e) {
+          if (state.reduceMotion) return;
+          if (raf) cancelAnimationFrame(raf);
+          raf = requestAnimationFrame(function () {
+            var rect = card.getBoundingClientRect();
+            var x = (e.clientX - rect.left) / rect.width;
+            var y = (e.clientY - rect.top) / rect.height;
+            var rx = (0.5 - y) * 10;
+            var ry = (x - 0.5) * 10;
+            card.style.setProperty('--mouse-x', (x * 100).toFixed(1) + '%');
+            card.style.setProperty('--mouse-y', (y * 100).toFixed(1) + '%');
+            card.style.transform = 'perspective(1100px) rotateX(' + rx.toFixed(2) + 'deg) rotateY(' + ry.toFixed(2) + 'deg)';
+          });
+        });
+        card.addEventListener('mouseleave', function () {
+          if (raf) cancelAnimationFrame(raf);
+          card.style.transform = '';
+        });
+      });
+
+      // One-Shot IntersectionObserver for Scroll Reveals
+      if ('IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('visible');
+              io.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.12 });
+        document.querySelectorAll('.reveal-section:not(.visible)').forEach(function (el) { io.observe(el); });
+      } else {
+        document.querySelectorAll('.reveal-section').forEach(function (el) { el.classList.add('visible'); });
+      }
+
+      // Dual-tone cursor spotlight, cooling-mist motes, click rings and panel sheen.
+      var spotTarget = { x: -999, y: -999, inside: false };
+      var spotCur = { x: -999, y: -999, opacity: 0, bloom: 0, speed: 0 };
+      var mistMotes = [];
+      var breezeRings = [];
+      var lastMoteTime = 0;
+      var spotActive = false;
+      var sheenRaf = null;
+      var cachedAccentRgb = '90, 200, 216';
+      var spatialCanvasRunning = false;
+      var spatialCanvasResizeHandler = null;
+
+      function refreshAccentCache() {
+        var accent = getComputedStyle(document.documentElement).getPropertyValue('--uh-accent-rgb').trim();
+        if (accent) cachedAccentRgb = accent;
+      }
+
+      function spawnMistMotes(x, y, vx, vy, count) {
+        for (var i = 0; i < count; i++) {
+          if (mistMotes.length >= 22) mistMotes.shift();
+          var angle = Math.random() * Math.PI * 2;
+          var spread = 4 + Math.random() * 18;
+          mistMotes.push({
+            x: x + Math.cos(angle) * spread,
+            y: y + Math.sin(angle) * spread,
+            vx: vx * 0.08 + (Math.random() - 0.5) * 0.55,
+            vy: vy * 0.08 - (0.35 + Math.random() * 0.65),
+            r: 0.9 + Math.random() * 1.4,
+            alpha: 0.34 + Math.random() * 0.24,
+            mint: i % 2 === 0
+          });
+        }
+      }
+
+      function handleCursorMove(event) {
+        if (state.reduceMotion) return;
+        var now = performance.now();
+        if (!spotTarget.inside) {
+          spotCur.x = event.clientX;
+          spotCur.y = event.clientY;
+        }
+        var dx = event.clientX - spotTarget.x;
+        var dy = event.clientY - spotTarget.y;
+        spotCur.speed = Math.min(26, Math.hypot(dx, dy));
+        spotTarget.x = event.clientX;
+        spotTarget.y = event.clientY;
+        spotTarget.inside = true;
+        spotActive = true;
+        if (!spatialCanvasRunning) startSpatialCanvas();
+
+        if (spotCur.speed > 2.5 && now - lastMoteTime >= 38) {
+          lastMoteTime = now;
+          spawnMistMotes(event.clientX, event.clientY, dx, dy, spotCur.speed > 12 ? 2 : 1);
+        }
+
+        var panel = event.target && event.target.closest
+          ? event.target.closest('.smoked-glass, .opaque-smoked') : null;
+        if (panel && !panel.classList.contains('tilt-card')) {
+          if (sheenRaf) cancelAnimationFrame(sheenRaf);
+          var pointerX = event.clientX;
+          var pointerY = event.clientY;
+          sheenRaf = requestAnimationFrame(function () {
+            var rect = panel.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            panel.style.setProperty('--mouse-x', (((pointerX - rect.left) / rect.width) * 100).toFixed(1) + '%');
+            panel.style.setProperty('--mouse-y', (((pointerY - rect.top) / rect.height) * 100).toFixed(1) + '%');
+          });
+        }
+      }
+
+      function handleCursorLeave() {
+        spotTarget.inside = false;
+        spotActive = true;
+        if (!spatialCanvasRunning) startSpatialCanvas();
+      }
+
+      window.addEventListener('pointermove', handleCursorMove, { passive: true });
+      document.addEventListener('pointerleave', handleCursorLeave, { passive: true });
+      window.addEventListener('pointerdown', function (event) {
+        if (state.reduceMotion) return;
+        refreshAccentCache();
+        spotTarget.x = event.clientX;
+        spotTarget.y = event.clientY;
+        spotTarget.inside = true;
+        spotCur.bloom = 1;
+        spawnMistMotes(event.clientX, event.clientY, 0, -4, 6);
+        if (breezeRings.length >= 4) breezeRings.shift();
+        breezeRings.push({ x: event.clientX, y: event.clientY, r: 6, maxR: 96, alpha: 0.24, speed: 2.8 });
+        spotActive = true;
+        if (!spatialCanvasRunning) startSpatialCanvas();
+      }, { passive: true });
+
+      function startSpatialCanvas() {
+        if (spatialCanvasRunning || state.reduceMotion || document.hidden) return;
+        var canvas = document.getElementById('spatial-bg-canvas');
+        var ctx = canvas.getContext('2d');
+        var lastFrameAt = 0;
+        var width = window.innerWidth;
+        var height = window.innerHeight;
+
+        function drawAmbient() {
+          ctx.clearRect(0, 0, width, height);
+          for (var i = 0; i < 3; i++) {
+            var cx = width * (0.25 + i * 0.28);
+            var cy = height * (0.3 + i * 0.2);
+            ctx.beginPath(); ctx.arc(cx, cy, 140 + i * 55, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+        }
+
+        function resize() {
+          var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+          width = window.innerWidth;
+          height = window.innerHeight;
+          canvas.width = Math.round(width * dpr);
+          canvas.height = Math.round(height * dpr);
+          canvas.style.width = width + 'px';
+          canvas.style.height = height + 'px';
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          drawAmbient();
+        }
+        resize();
+        if (spatialCanvasResizeHandler) window.removeEventListener('resize', spatialCanvasResizeHandler);
+        spatialCanvasResizeHandler = resize;
+        window.addEventListener('resize', spatialCanvasResizeHandler, { passive: true });
+        spatialCanvasRunning = true;
+
+        function drawSpotlight(now) {
+          var targetOpacity = spotTarget.inside ? 1 : 0;
+          spotCur.opacity += (targetOpacity - spotCur.opacity) * 0.14;
+          spotCur.x += (spotTarget.x - spotCur.x) * 0.17;
+          spotCur.y += (spotTarget.y - spotCur.y) * 0.17;
+          spotCur.bloom *= 0.90;
+          spotCur.speed *= 0.88;
+
+          if (spotCur.opacity > 0.01 && spotCur.x > -500) {
+            var opacity = spotCur.opacity;
+            var breath = Math.sin(now * 0.0024) * 6;
+            var outerRadius = 310 + breath + spotCur.bloom * 55 + spotCur.speed * 1.5;
+            var midRadius = 140 + breath * 0.4 + spotCur.bloom * 28;
+            var coreRadius = 38 + spotCur.bloom * 12;
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'screen';
+            var outer = ctx.createRadialGradient(spotCur.x, spotCur.y, 0, spotCur.x, spotCur.y, outerRadius);
+            outer.addColorStop(0, 'rgba(' + cachedAccentRgb + ', ' + (0.095 * opacity).toFixed(4) + ')');
+            outer.addColorStop(0.45, 'rgba(63, 196, 158, ' + (0.048 * opacity).toFixed(4) + ')');
+            outer.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = outer;
+            ctx.beginPath(); ctx.arc(spotCur.x, spotCur.y, outerRadius, 0, Math.PI * 2); ctx.fill();
+
+            var mid = ctx.createRadialGradient(spotCur.x, spotCur.y, 0, spotCur.x, spotCur.y, midRadius);
+            mid.addColorStop(0, 'rgba(' + cachedAccentRgb + ', ' + ((0.125 + spotCur.bloom * 0.06) * opacity).toFixed(4) + ')');
+            mid.addColorStop(0.6, 'rgba(' + cachedAccentRgb + ', ' + (0.032 * opacity).toFixed(4) + ')');
+            mid.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = mid;
+            ctx.beginPath(); ctx.arc(spotCur.x, spotCur.y, midRadius, 0, Math.PI * 2); ctx.fill();
+
+            var core = ctx.createRadialGradient(spotCur.x, spotCur.y, 0, spotCur.x, spotCur.y, coreRadius);
+            core.addColorStop(0, 'rgba(255, 255, 255, ' + ((0.095 + spotCur.bloom * 0.07) * opacity).toFixed(4) + ')');
+            core.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = core;
+            ctx.beginPath(); ctx.arc(spotCur.x, spotCur.y, coreRadius, 0, Math.PI * 2); ctx.fill();
+
+            for (var m = mistMotes.length - 1; m >= 0; m--) {
+              var mote = mistMotes[m];
+              mote.x += mote.vx;
+              mote.y += mote.vy;
+              mote.alpha *= 0.945;
+              if (mote.alpha < 0.015) { mistMotes.splice(m, 1); continue; }
+              ctx.beginPath(); ctx.arc(mote.x, mote.y, mote.r, 0, Math.PI * 2);
+              ctx.fillStyle = mote.mint ? 'rgba(130, 238, 210, ' + mote.alpha.toFixed(3) + ')' : 'rgba(235, 252, 255, ' + mote.alpha.toFixed(3) + ')';
+              ctx.fill();
+            }
+
+            for (var b = breezeRings.length - 1; b >= 0; b--) {
+              var ring = breezeRings[b];
+              ring.r += ring.speed;
+              ring.speed *= 0.96;
+              ring.alpha *= 0.92;
+              if (ring.alpha < 0.01 || ring.r >= ring.maxR) { breezeRings.splice(b, 1); continue; }
+              ctx.beginPath(); ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+              ctx.strokeStyle = 'rgba(140, 240, 224, ' + ring.alpha.toFixed(3) + ')';
+              ctx.lineWidth = 1.1;
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          var stillFollowing = Math.abs(spotTarget.x - spotCur.x) > 0.35 || Math.abs(spotTarget.y - spotCur.y) > 0.35;
+          var opacityStillChanging = spotTarget.inside ? spotCur.opacity < 0.99 : spotCur.opacity > 0.01;
+          spotActive = stillFollowing || opacityStillChanging || spotCur.speed > 0.12 || spotCur.bloom > 0.01 || mistMotes.length > 0 || breezeRings.length > 0;
+        }
+
+        function loop(now) {
+          if (document.hidden || state.reduceMotion) {
+            spatialCanvasRunning = false;
+            animFrameId = null;
+            if (spatialCanvasResizeHandler) window.removeEventListener('resize', spatialCanvasResizeHandler);
+            spatialCanvasResizeHandler = null;
+            return;
+          }
+          if (now - lastFrameAt >= 1000 / 30) {
+            lastFrameAt = now;
+            drawAmbient();
+            drawSpotlight(now);
+            if (!spotActive) {
+              spatialCanvasRunning = false;
+              animFrameId = null;
+              if (spatialCanvasResizeHandler) window.removeEventListener('resize', spatialCanvasResizeHandler);
+              spatialCanvasResizeHandler = null;
+              return;
+            }
+          }
+          animFrameId = requestAnimationFrame(loop);
+        }
+        animFrameId = requestAnimationFrame(loop);
+      }
+
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+          if (animFrameId) cancelAnimationFrame(animFrameId);
+          animFrameId = null;
+          spatialCanvasRunning = false;
+          if (spatialCanvasResizeHandler) window.removeEventListener('resize', spatialCanvasResizeHandler);
+          spatialCanvasResizeHandler = null;
+          spotTarget.inside = false;
+        } else if (!state.reduceMotion) {
+          startSpatialCanvas();
+        }
+      });
+
+      // Boot session check + load observatory data
+      (function bootSession() {
+        initMap();
+        refreshHealth();
+        loadCityMetrics();
+        api('/api/session').then(function (sess) {
+          state.authRole = sess.authenticated ? (sess.role === 'admin' ? 'admin' : 'analyst') : 'unauthenticated';
+          state.readOnly = state.authRole !== 'admin';
+          updateAuthUI();
+          if (sess.authenticated) loadBootstrap();
+          else { renderKpis(); renderTrendOrb(); renderPrisms(); renderEvidenceTable(); renderWaveChart(); renderReports(); document.getElementById('auth-modal').classList.remove('hidden'); }
+        }).catch(function () {
+          state.authRole = 'unauthenticated';
+          state.readOnly = true;
+          updateAuthUI();
+          renderKpis(); renderTrendOrb(); renderPrisms(); renderEvidenceTable(); renderWaveChart(); renderReports();
+          document.getElementById('api-banner').classList.remove('hidden');
+        });
+      })();
+
+    })();
+  </script>
+
+
+</body></html>
