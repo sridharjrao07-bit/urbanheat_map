@@ -1,6 +1,7 @@
 package com.uhims.ui;
 
 import com.opencsv.CSVWriter;
+import com.uhims.dao.ConnectionProvider;
 import com.uhims.dao.LocationDAO;
 import com.uhims.dao.ReadingDAO;
 import com.uhims.dao.UserDAO;
@@ -124,7 +125,7 @@ public class CollectionPane extends VBox {
       UiExecutor.execute(
           () -> {
             try {
-              int inserted = new ReadingDAO().add(reading);
+              int inserted = new ReadingDAO(ConnectionProvider.forRole("admin")).add(reading);
               Platform.runLater(
                   () ->
                       status.setText(
@@ -178,7 +179,11 @@ public class CollectionPane extends VBox {
           try {
             var locations = new LocationDAO().all();
             var result =
-                new CsvImportService().importFile(file.toPath(), locations, new ReadingDAO());
+                new CsvImportService()
+                    .importFile(
+                        file.toPath(),
+                        locations,
+                        new ReadingDAO(ConnectionProvider.forRole("admin")));
             Platform.runLater(
                 () ->
                     status.setText(

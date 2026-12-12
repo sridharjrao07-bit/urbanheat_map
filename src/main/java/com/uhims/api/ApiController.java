@@ -54,6 +54,7 @@ public class ApiController {
   private static final Logger LOG = Logger.getLogger(ApiController.class.getName());
   private static final ZoneId ZONE = HeatCalculatorService.ZONE;
   private static final int MAX_BODY_BYTES = 1_000_000;
+  private static final int MAX_CSV_BODY_BYTES = 10_000_000;
   private static final long HEALTH_CACHE_MILLIS = 5_000;
 
   private enum Role {
@@ -244,7 +245,11 @@ public class ApiController {
       return;
     }
     try {
-      Optional<User> user = auth.authenticate(username.strip(), password);
+      Optional<User> user =
+          auth.authenticate(
+              username.strip(),
+              password,
+              context.exchange().getRemoteAddress().getAddress().getHostAddress());
       if (user.isEmpty()) {
         respondError(
             context.exchange(), 401, "invalid_credentials", "Username or password is incorrect.");
@@ -577,7 +582,7 @@ public class ApiController {
   }
 
   private void handleImportCsv(RouteContext context) throws IOException, SQLException {
-    Map<String, Object> raw = readRawBody(context.exchange());
+    Map<String, Object> raw = readRawBody(context.exchange(), MAX_CSV_BODY_BYTES);
     String csv = asString(raw, "csv");
     if (csv == null || csv.isBlank()) {
       respondError(context.exchange(), 422, "invalid_request", "CSV payload is required.");
@@ -585,24 +590,19 @@ public class ApiController {
     }
     SessionService.Session session = context.session();
     List<Location> locationList = locationsForRole(session).all();
-    Path tempFile = Files.createTempFile("uhims-import-", ".csv");
-    try {
-      Files.writeString(tempFile, csv);
-      CsvImportService.ImportResult result =
-          new CsvImportService().importFile(tempFile, locationList, readingsForRole(session));
-      respondJson(
-          context.exchange(),
-          200,
-          Map.of(
-              "imported", result.imported(),
-              "duplicates", result.duplicates(),
-              "errors",
-                  result.errors().stream()
-                      .map(entry -> Map.of("row", entry.row(), "reason", entry.reason()))
-                      .collect(Collectors.toList())));
-    } finally {
-      Files.deleteIfExists(tempFile);
-    }
+    CsvImportService.ImportResult result =
+        new CsvImportService()
+            .importReader(new java.io.StringReader(csv), locationList, readingsForRole(session));
+    respondJson(
+        context.exchange(),
+        200,
+        Map.of(
+            "imported", result.imported(),
+            "duplicates", result.duplicates(),
+            "errors",
+                result.errors().stream()
+                    .map(entry -> Map.of("row", entry.row(), "reason", entry.reason()))
+                    .collect(Collectors.toList())));
   }
 
   private void handleArchiveSite(RouteContext context) throws IOException, SQLException {
@@ -800,14 +800,24 @@ public class ApiController {
 
   @SuppressWarnings("unchecked")
   private Map<String, Object> readRawBody(HttpExchange exchange) throws IOException {
-    String text = readBodyText(exchange);
+    return readRawBody(exchange, MAX_BODY_BYTES);
+  }
+
+  @SuppressWarnings("unchecked")
+  private Map<String, Object> readRawBody(HttpExchange exchange, int maximumBytes)
+      throws IOException {
+    String text = readBodyText(exchange, maximumBytes);
     if (text.isBlank()) return Map.of();
     return gson.fromJson(text, Map.class);
   }
 
   private String readBodyText(HttpExchange exchange) throws IOException {
-    byte[] data = exchange.getRequestBody().readNBytes(MAX_BODY_BYTES + 1);
-    if (data.length > MAX_BODY_BYTES) {
+    return readBodyText(exchange, MAX_BODY_BYTES);
+  }
+
+  private String readBodyText(HttpExchange exchange, int maximumBytes) throws IOException {
+    byte[] data = exchange.getRequestBody().readNBytes(maximumBytes + 1);
+    if (data.length > maximumBytes) {
       throw new SessionException(413, "payload_too_large", "Request body is too large.");
     }
     return new String(data, StandardCharsets.UTF_8);

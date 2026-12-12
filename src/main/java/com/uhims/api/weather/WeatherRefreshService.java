@@ -102,17 +102,21 @@ public class WeatherRefreshService {
     try {
       List<Location> currentSites = locations.get();
       List<WeatherApiService.Result> results = api.fetch(currentSites);
+      boolean anySuccess = false;
       for (WeatherApiService.Result result : results) {
+        // Never replace a last-known-good temperature with an error result.
+        if (result.reading() == null) continue;
+        anySuccess = true;
         WeatherResult converted =
             new WeatherResult(
                 result.location().id(),
                 result.location().name(),
-                result.reading() == null ? null : result.reading().temperatureC(),
+                result.reading().temperatureC(),
                 result.modelGridCell(),
                 result.error());
         cache.put(converted.locationId(), converted);
       }
-      lastFetch = Instant.now();
+      if (anySuccess) lastFetch = Instant.now();
     } catch (SQLException | RuntimeException exception) {
       // Keep the previous cache on DB/network failure; never fabricate default sites.
       LOG.log(Level.WARNING, "Weather background refresh failed", exception);

@@ -15,7 +15,8 @@ import org.mindrot.jbcrypt.BCrypt;
 public class AuthService {
   private static final int MAX_FAILURES = 5;
   private static final int MAX_TRACKED_ACCOUNTS = 10_000;
-  private static final long LOCK_MILLIS = Duration.ofMinutes(1).toMillis();
+  private static final long BASE_LOCK_MILLIS = Duration.ofMinutes(1).toMillis();
+  private static final long MAX_LOCK_MILLIS = Duration.ofMinutes(15).toMillis();
   private static final long STALE_MILLIS = Duration.ofMinutes(15).toMillis();
   private static final String DUMMY_PASSWORD_HASH =
       BCrypt.hashpw("unknown-account-password", BCrypt.gensalt(12));
@@ -41,8 +42,16 @@ public class AuthService {
   }
 
   public Optional<User> authenticate(String username, String password) throws SQLException {
+    return authenticate(username, password, "local");
+  }
+
+  /** Authenticates with throttling scoped by both account and remote address. */
+  public Optional<User> authenticate(String username, String password, String remoteAddress)
+      throws SQLException {
     String normalizedUsername = username == null ? "" : username.strip();
-    String key = normalizedUsername.toLowerCase(Locale.ROOT);
+    String normalizedRemote =
+        remoteAddress == null || remoteAddress.isBlank() ? "unknown" : remoteAddress;
+    String key = normalizedUsername.toLowerCase(Locale.ROOT) + "|" + normalizedRemote;
     long now = clock.millis();
     Attempts state = attemptState(key, now);
     // Keep lookup, password verification, and failure accounting in one per-account critical
@@ -77,7 +86,13 @@ public class AuthService {
       }
 
       state.lastActivity = clock.millis();
-      if (++state.failures >= MAX_FAILURES) state.blockedUntil = state.lastActivity + LOCK_MILLIS;
+      if (++state.failures >= MAX_FAILURES) {
+        state.lockoutCount++;
+        long backoff =
+            Math.min(
+                MAX_LOCK_MILLIS, BASE_LOCK_MILLIS * (1L << Math.min(7, state.lockoutCount - 1)));
+        state.blockedUntil = state.lastActivity + backoff;
+      }
       return Optional.empty();
     }
   }
@@ -126,6 +141,7 @@ public class AuthService {
 
   private static final class Attempts {
     private int failures;
+    private int lockoutCount;
     private long blockedUntil;
     private volatile long lastActivity;
 

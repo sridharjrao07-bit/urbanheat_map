@@ -37,6 +37,21 @@ class SupportServicesTest {
   }
 
   @Test
+  void streamingCsvCountsExactDuplicateRows() throws Exception {
+    String csv =
+        "location_code,recorded_at,temperature_c\n"
+            + "A,2025-08-15T08:00:00+05:30,26.0\n"
+            + "A,2025-08-15T08:00:00+05:30,26.0\n";
+    Location location = new Location(1, "A", "Site", 12, 77, "Residential", false, 20, 50, 15, 60);
+    var result =
+        new CsvImportService()
+            .importReader(new java.io.StringReader(csv), List.of(location), reading -> 1);
+    assertEquals(1, result.imported());
+    assertEquals(1, result.duplicates());
+    assertTrue(result.errors().isEmpty());
+  }
+
+  @Test
   void csvImportCountsDuplicatesAndRejectsBadRows(@TempDir Path tmp) throws Exception {
     Path csv = tmp.resolve("rows.csv");
     Files.writeString(

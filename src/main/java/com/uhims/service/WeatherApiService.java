@@ -63,6 +63,23 @@ public class WeatherApiService {
 
   public List<Result> fetch(List<Location> locations) {
     if (locations.isEmpty()) return List.of();
+    List<Result> allResults = new ArrayList<>();
+    for (List<Location> chunk : chunksOf(locations, 50)) {
+      allResults.addAll(fetchChunk(chunk));
+    }
+    return List.copyOf(allResults);
+  }
+
+  public static List<List<Location>> chunksOf(List<Location> locations, int chunkSize) {
+    if (chunkSize < 1) throw new IllegalArgumentException("Chunk size must be positive");
+    List<List<Location>> chunks = new ArrayList<>();
+    for (int start = 0; start < locations.size(); start += chunkSize) {
+      chunks.add(locations.subList(start, Math.min(locations.size(), start + chunkSize)));
+    }
+    return chunks;
+  }
+
+  private List<Result> fetchChunk(List<Location> locations) {
     try {
       String latitudes =
           locations.stream()

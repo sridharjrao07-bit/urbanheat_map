@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
@@ -166,6 +167,44 @@ class AuthServiceTest {
   void requireAdminAllowsAdmin() {
     AuthService auth = new AuthService(new UserDAO());
     auth.requireAdmin(new User(1, "admin", "admin", "hash"));
+  }
+
+  @Test
+  void lockoutBacksOffExponentiallyAndRemoteAddressesAreIndependent() throws Exception {
+    String hash = BCrypt.hashpw("correct horse", BCrypt.gensalt(4));
+    User admin = new User(5, "admin", "admin", hash);
+    UserDAO users =
+        new UserDAO() {
+          @Override
+          public Optional<User> find(String username) {
+            return Optional.of(admin);
+          }
+        };
+    MutableClock clock = new MutableClock();
+    AtomicBoolean allowPassword = new AtomicBoolean();
+    AuthService auth =
+        new AuthService(users, clock, 10, (password, hashValue) -> allowPassword.get());
+
+    for (int attempt = 0; attempt < 5; attempt++) {
+      assertTrue(auth.authenticate("admin", "wrong", "10.0.0.1").isEmpty());
+    }
+    assertTrue(auth.authenticate("admin", "wrong", "10.0.0.2").isEmpty());
+    assertEquals(
+        2, auth.trackedAttemptCount(), "Throttling is scoped per account and remote address");
+
+    clock.advance(Duration.ofSeconds(61));
+    for (int attempt = 0; attempt < 5; attempt++) {
+      assertTrue(auth.authenticate("admin", "wrong", "10.0.0.1").isEmpty());
+    }
+    clock.advance(Duration.ofSeconds(119));
+    assertTrue(
+        auth.authenticate("admin", "correct horse", "10.0.0.1").isEmpty(),
+        "The second lockout must last longer than the initial one-minute lockout");
+
+    allowPassword.set(true);
+    clock.advance(Duration.ofSeconds(2));
+    assertEquals(
+        "admin", auth.authenticate("admin", "correct horse", "10.0.0.1").orElseThrow().role());
   }
 
   private static final class MutableClock extends java.time.Clock {

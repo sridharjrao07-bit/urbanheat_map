@@ -21,8 +21,12 @@ public class LocalApiServer {
   private ExecutorService requestExecutor;
 
   public LocalApiServer(AppState appState) {
+    this(appState, new ApiController(appState));
+  }
+
+  LocalApiServer(AppState appState, ApiController controller) {
     this.appState = appState;
-    this.controller = new ApiController(appState);
+    this.controller = controller;
   }
 
   public void start() throws IOException {
@@ -65,6 +69,10 @@ public class LocalApiServer {
   /* ---------------------------------------------------------------- static assets */
 
   private void serveMapAsset(HttpExchange exchange) throws IOException {
+    if (!loopbackHost(exchange)) {
+      sendText(exchange, 403, "Bad request origin.");
+      return;
+    }
     String path = exchange.getRequestURI().normalize().getPath();
     if (!isSafeResource(path, "/map/")) {
       send404(exchange);
@@ -74,6 +82,10 @@ public class LocalApiServer {
   }
 
   private void serveFrontend(HttpExchange exchange) throws IOException {
+    if (!loopbackHost(exchange)) {
+      sendText(exchange, 403, "Bad request origin.");
+      return;
+    }
     String path = exchange.getRequestURI().normalize().getPath();
     if (path == null || path.contains("..") || path.contains("\\")) {
       send404(exchange);
@@ -92,10 +104,19 @@ public class LocalApiServer {
     return path != null && path.startsWith(prefix) && !path.contains("..") && !path.contains("\\");
   }
 
+  private boolean loopbackHost(HttpExchange exchange) {
+    String expected = "127.0.0.1:" + appState.serverPort();
+    return expected.equals(exchange.getRequestHeaders().getFirst("Host"));
+  }
+
   private void send404(HttpExchange exchange) throws IOException {
-    byte[] bytes = "Not found".getBytes(StandardCharsets.UTF_8);
+    sendText(exchange, 404, "Not found");
+  }
+
+  private void sendText(HttpExchange exchange, int status, String message) throws IOException {
+    byte[] bytes = message.getBytes(StandardCharsets.UTF_8);
     securityHeaders(exchange, "text/plain; charset=utf-8");
-    exchange.sendResponseHeaders(404, bytes.length);
+    exchange.sendResponseHeaders(status, bytes.length);
     try (OutputStream out = exchange.getResponseBody()) {
       out.write(bytes);
     }

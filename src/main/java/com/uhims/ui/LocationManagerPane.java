@@ -1,5 +1,6 @@
 package com.uhims.ui;
 
+import com.uhims.dao.ConnectionProvider;
 import com.uhims.dao.LocationDAO;
 import com.uhims.dao.UserDAO;
 import com.uhims.model.AreaType;
@@ -27,7 +28,7 @@ import javafx.scene.layout.VBox;
 public class LocationManagerPane extends VBox {
   private static final Logger LOGGER = Logger.getLogger(LocationManagerPane.class.getName());
   private final TableView<Location> table = new TableView<>();
-  private final LocationDAO dao = new LocationDAO();
+  private final LocationDAO dao;
   private final AuthService auth = new AuthService(new UserDAO());
   private final User currentUser;
 
@@ -37,6 +38,10 @@ public class LocationManagerPane extends VBox {
 
   public LocationManagerPane(User currentUser) {
     this.currentUser = currentUser;
+    this.dao =
+        new LocationDAO(
+            ConnectionProvider.forRole(
+                currentUser != null && "admin".equals(currentUser.role()) ? "admin" : "analyst"));
     setSpacing(8);
     // Read-only tabs remain open for analysts; only the mutating actions require admin.
     boolean writable = currentUser != null && "admin".equals(currentUser.role());

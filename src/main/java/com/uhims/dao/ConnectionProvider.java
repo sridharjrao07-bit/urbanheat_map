@@ -18,7 +18,7 @@ public interface ConnectionProvider {
    * must use {@link #forRole(String)} explicitly so analyst requests also fail at the DB policy.
    */
   static ConnectionProvider applicationDefault() {
-    return forRole("admin");
+    return forRole("analyst");
   }
 
   /**

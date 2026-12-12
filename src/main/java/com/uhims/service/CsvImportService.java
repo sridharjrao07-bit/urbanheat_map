@@ -7,6 +7,7 @@ import com.uhims.model.Location;
 import com.uhims.model.ReadingSource;
 import com.uhims.model.TemperatureReading;
 import java.io.IOException;
+import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -33,6 +34,14 @@ public class CsvImportService {
 
   public ImportResult importFile(Path path, List<Location> locations, ReadingWriter dao)
       throws IOException {
+    try (Reader input = Files.newBufferedReader(path)) {
+      return importReader(input, locations, dao);
+    }
+  }
+
+  /** Parses CSV from any reader without creating a temporary file. */
+  public ImportResult importReader(Reader input, List<Location> locations, ReadingWriter dao)
+      throws IOException {
     Map<String, Location> byCode = new HashMap<>();
     locations.forEach(location -> byCode.put(location.code(), location));
     Set<String> seen = new HashSet<>();
@@ -41,7 +50,7 @@ public class CsvImportService {
     int duplicates = 0;
     int rowNumber = 1;
 
-    try (CSVReader reader = new CSVReader(Files.newBufferedReader(path))) {
+    try (CSVReader reader = new CSVReader(input)) {
       String[] header = reader.readNext();
       if (header != null && header.length > 0) header[0] = header[0].replace("\uFEFF", "");
       boolean hasSource =

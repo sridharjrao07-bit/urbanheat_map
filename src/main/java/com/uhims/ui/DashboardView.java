@@ -1,5 +1,6 @@
 package com.uhims.ui;
 
+import com.uhims.dao.ConnectionProvider;
 import com.uhims.dao.LocationDAO;
 import com.uhims.dao.ReadingDAO;
 import com.uhims.dao.ReportDAO;
@@ -90,7 +91,7 @@ public class DashboardView {
   public DashboardView(Stage stage, User currentUser) {
     this.stage = stage;
     this.currentUser = currentUser;
-    this.readingDAO = new ReadingDAO();
+    this.readingDAO = new ReadingDAO(ConnectionProvider.forRole(currentUser.role()));
     status.setWrapText(true);
     mapBridge =
         new MapViewBridge(
@@ -633,7 +634,8 @@ public class DashboardView {
         () -> {
           try {
             new PdfReportService().export(Path.of(file.toURI()), day, selectedSlot, snap);
-            new ReportDAO().save(day, selectedSlot, snap, "Exported PDF snapshot");
+            new ReportDAO(ConnectionProvider.forRole("admin"))
+                .save(day, selectedSlot, snap, "Exported PDF snapshot");
             Platform.runLater(
                 () -> status.setText("PDF exported and matching snapshot metadata saved."));
           } catch (java.io.IOException | java.sql.SQLException exception) {
