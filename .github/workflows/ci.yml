@@ -102,8 +102,16 @@ jobs:
                OR has_table_privilege('authenticated', 'public.locations', 'SELECT') THEN
               RAISE EXCEPTION 'Data API roles unexpectedly have table access';
             END IF;
-            IF has_table_privilege('uhims_app', 'public.locations', 'SELECT') THEN
-              RAISE EXCEPTION 'Legacy app role unexpectedly has table access';
+            IF NOT has_table_privilege('uhims_app', 'public.locations', 'SELECT')
+               OR NOT has_table_privilege('uhims_app', 'public.temperature_readings', 'SELECT')
+               OR NOT has_table_privilege('uhims_app', 'public.analysis_reports', 'SELECT')
+               OR NOT has_table_privilege('uhims_app', 'public.users', 'SELECT') THEN
+              RAISE EXCEPTION 'Runtime app role is missing its required read grants';
+            END IF;
+            IF has_table_privilege('uhims_app', 'public.locations', 'INSERT')
+               OR has_table_privilege('uhims_app', 'public.locations', 'UPDATE')
+               OR has_table_privilege('uhims_app', 'public.locations', 'DELETE') THEN
+              RAISE EXCEPTION 'Runtime app role has excessive location write grants';
             END IF;
             IF has_table_privilege(current_user, 'public.temperature_readings', 'UPDATE')
                OR has_table_privilege(current_user, 'public.temperature_readings', 'DELETE') THEN
