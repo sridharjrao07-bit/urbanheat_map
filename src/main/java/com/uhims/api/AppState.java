@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.uhims.api.cache.CityAssetCache;
 import com.uhims.api.weather.WeatherRefreshService;
+import com.uhims.dao.ConnectionProvider;
 import com.uhims.dao.ReportDAO;
 import com.uhims.service.PdfReportService;
 import com.uhims.service.ReportSnapshotService;
@@ -22,20 +23,24 @@ public class AppState {
   private final PdfReportService pdf;
   private final ReportSnapshotService snapshots;
   private final CityAssetCache assetCache = new CityAssetCache();
-  private final WeatherRefreshService weather = new WeatherRefreshService();
+  private final WeatherRefreshService weather;
   private LocalApiServer server;
   private int serverPort = -1;
   private boolean databaseAvailable = false;
   private CompletableFuture<Void> startup = CompletableFuture.completedFuture(null);
 
   public AppState(Path reportsDirectory) {
+    this(reportsDirectory, true);
+  }
+
+  /** Test-friendly constructor that can disable outbound/background work. */
+  public AppState(Path reportsDirectory, boolean startBackgroundServices) {
     this.reportsDirectory = reportsDirectory;
     this.reports = new ReportDAO();
     this.pdf = new PdfReportService();
     this.snapshots = new ReportSnapshotService(reports, pdf, reportsDirectory);
-    // Preload small static city-scale assets so the map loads instantaneously.
+    this.weather = new WeatherRefreshService(startBackgroundServices);
     assetCache.load("/map/city-scale-config.js");
-    assetCache.load("/map/city-scale-wards.geojson");
     assetCache.load("/map/leaflet/leaflet.js");
     assetCache.load("/map/leaflet/leaflet.css");
     assetCache.load("/ui/glass/glass.css");
@@ -57,6 +62,11 @@ public class AppState {
 
   public ReportSnapshotService snapshots() {
     return snapshots;
+  }
+
+  public ReportSnapshotService snapshotsFor(String role) {
+    return new ReportSnapshotService(
+        new ReportDAO(ConnectionProvider.forRole(role)), pdf, reportsDirectory);
   }
 
   public Path reportsDirectory() {
@@ -100,9 +110,10 @@ public class AppState {
     return weather;
   }
 
-  /** Shuts down the API server, weather scheduler, and database pool cleanly. */
+  /** Shuts down the API server, weather scheduler, session reaper, and database pool cleanly. */
   public void shutdown() {
     weather.shutdown();
+    sessions.shutdown();
     if (server != null) server.stop();
   }
 }

@@ -32,8 +32,9 @@ public class WeatherApiService {
     }
   }
 
-  private final HttpClient client =
-      HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+  private static final Duration FETCH_TIMEOUT = Duration.ofSeconds(5);
+
+  private final HttpClient client = HttpClient.newBuilder().connectTimeout(FETCH_TIMEOUT).build();
 
   public static long successCount(List<Result> results) {
     return results.stream().filter(result -> result.reading() != null).count();
@@ -79,7 +80,7 @@ public class WeatherApiService {
               + "&current=temperature_2m&timezone=UTC";
       HttpRequest request =
           HttpRequest.newBuilder(URI.create(url))
-              .timeout(Duration.ofSeconds(20))
+              .timeout(FETCH_TIMEOUT)
               .header(
                   "User-Agent",
                   "urbanheat_map/1.0 (+https://github.com/sridharjrao07-bit/urbanheat_map)")

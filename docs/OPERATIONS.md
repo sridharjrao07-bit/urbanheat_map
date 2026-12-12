@@ -12,7 +12,7 @@ docker compose up -d
 docker compose ps
 ```
 
-Compose starts PostGIS, applies Flyway versions V1–V13, then loads `seed.sql`. V12 establishes `uhims_app` as a LOGIN runtime role with least-privilege grants; V13 adds traceable PDF snapshot columns and gates writes behind the `uhims.api_role` session setting. The ten sites and example readings are illustrative, not measured field observations. Confirm `database`, `migrate`, and `seed` completed successfully with `docker compose ps` and `docker compose logs migrate seed`.
+Compose starts PostGIS, applies Flyway versions V1–V15, then loads `seed.sql`. V12 establishes `uhims_app` as a LOGIN runtime role with least-privilege grants; V13 adds traceable PDF snapshot columns and gates writes behind the `uhims.api_role` session setting; V14 adds query indexes; V15 permits reading migration metadata for `/api/health`. The ten sites and example readings are illustrative, not measured field observations. Confirm `database`, `migrate`, and `seed` completed successfully with `docker compose ps` and `docker compose logs migrate seed`.
 
 The owner-only provisioning CLI is available after V11.1. It creates database logins through the restricted `uhims_api` functions and never writes passwords to SQL. Sign-in to the desktop app uses the embedded localhost API, which reads `public.users` (BCrypt) through `uhims_app`; no default or hardcoded admin password exists. Local Compose uses `sslmode=disable`; use that only for localhost.
 
@@ -36,13 +36,13 @@ To stop containers without removing the local database volume, run `docker compo
 mvn javafx:run
 ```
 
-This starts the embedded localhost JSON API bound to `127.0.0.1` on an ephemeral port, then loads the bundled dark-glass frontend in a JavaFX WebView. Sign in with a provisioned `admin` or `analyst` account. Admin-only mutations are guarded by `AuthService.requireAdmin` at the service layer and by the `uhims.api_role` row-level policy at the database level. Report snapshots are written to `~/.uhims/reports` unless `uhims.reports.dir` is set.
+This starts the embedded localhost JSON API bound to `127.0.0.1` on an ephemeral port, then loads the bundled dark-glass frontend in a JavaFX WebView. Sign in with a provisioned `admin` or `analyst` account. Admin-only mutations are guarded by `AuthService.requireAdmin` at the service layer and by the `uhims.api_role` row-level policy at the database level. The controller applies the caller's role per request, and `RESET uhims.api_role` runs before each connection returns to HikariCP. Mutating requests require `X-UHIMS-Request: 1` and the exact loopback `Host`; cookies use `SameSite=Strict`. Report snapshots are written to `~/.uhims/reports` unless `uhims.reports.dir` is set.
 
 ## Supabase PostgreSQL
 
 Use the Supabase Session Pooler connection string on port 5432. Do not use the transaction pooler. Keep credentials out of Git. Configure `UHIMS_DB_URL`, `UHIMS_DB_USER`, and `UHIMS_DB_PASSWORD` through the process environment, the ignored project-root `.env`, or an external `config.properties` selected with `UHIMS_CONFIG_FILE`. Legacy `SUPABASE_DB_URL`, `SUPABASE_DB_USER`, and `SUPABASE_DB_PASSWORD` names remain supported as fallbacks. Configuration is read from the process environment, `.env`, then the external properties file; it is never loaded from the application classpath or packaged JAR. Remote URLs must use `sslmode=require`.
 
-Run migrations with the project owner/migration role. Do not create or use a shared `uhims_app` login; V11 revokes it and sets it to `NOLOGIN`.
+Run migrations with the project owner/migration role. V11 revokes the legacy shared login; V12 deliberately re-establishes `uhims_app` as a constrained runtime LOGIN role. Runtime writes are constrained both by the service-layer admin guard and by request-scoped `uhims.api_role` RLS policies, never by owner credentials.
 
 ```powershell
 mvn -B flyway:migrate `
@@ -52,7 +52,7 @@ mvn -B flyway:migrate `
   -Dflyway.placeholders.desktopRole=uhims_app
 ```
 
-Flyway applies versions in `src/main/resources/db/migration`. V1 installs PostGIS and creates the baseline schema. V4 adds integrity checks and enables row-level security. V7 adds permanent location archival and immutable audit records. V8/V9 retain legacy grants for upgrade compatibility; V10 validates existing integrity constraints; V11 revokes the legacy role and applies group-based privileges and RLS; V11.1 adds owner-only user provisioning functions; V12 establishes the `uhims_app` LOGIN runtime role with least-privilege grants; V13 adds traceable PDF snapshot columns and gates writes behind the `uhims.api_role` session setting. V11 removes access from `anon`, `authenticated`, and `service_role`, including default grants on future `public` objects. These migrations do not create Data API policies. Never use the public anon key as the JDBC database role.
+Flyway applies versions in `src/main/resources/db/migration`. V1 installs PostGIS and creates the baseline schema. V4 adds integrity checks and enables row-level security. V7 adds permanent location archival and immutable audit records. V8/V9 retain legacy grants for upgrade compatibility; V10 validates existing integrity constraints; V11 revokes the legacy role and applies group-based privileges and RLS; V11.1 adds owner-only user provisioning functions; V12 establishes the `uhims_app` LOGIN runtime role with least-privilege grants; V13 adds traceable PDF snapshot columns and gates writes behind the `uhims.api_role` session setting; V14 adds query indexes; V15 grants migration-metadata reads for health reporting. V11 removes access from `anon`, `authenticated`, and `service_role`, including default grants on future `public` objects. These migrations do not create Data API policies. Never use the public anon key as the JDBC database role.
 
 ### Adopting a database migrated manually
 
@@ -98,7 +98,7 @@ Run formatting, Checkstyle, the unit suite, and create the JaCoCo report at `tar
 mvn -B spotless:check verify
 ```
 
-The GitHub Actions workflow creates an empty PostGIS database with Supabase-like roles and permissive defaults, migrates a clean database through V1–V11, and separately upgrades a V6 database through V11. It exercises group-scoped grants, RLS, and DAO integration checks.
+The GitHub Actions workflow creates an empty PostGIS database with Supabase-like roles and permissive defaults, migrates a clean database through V1–V15, and separately upgrades a V6 database through the current migration set. It exercises group-scoped grants, RLS, and DAO integration checks.
 
 For a local read-only database smoke test after migrations and seed data are loaded:
 

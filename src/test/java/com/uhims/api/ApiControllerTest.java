@@ -2,6 +2,7 @@ package com.uhims.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.uhims.model.HeatAnalysisResult;
@@ -119,6 +120,22 @@ class ApiControllerTest {
         HeatCalculatorService.Slot.Morning,
         invokePrivate("parseSlot", "slot=Morning", "slot", def));
     assertEquals(def, invokePrivate("parseSlot", "date=2025-08-15", "slot", def));
+  }
+
+  @Test
+  void invalidDateAndSlotAreRejectedInsteadOfFallingBack() {
+    var dateError =
+        assertThrows(
+            java.lang.reflect.InvocationTargetException.class,
+            () -> invokePrivate("parseDate", "date=not-a-date", "date", LocalDate.of(2025, 1, 1)));
+    assertTrue(dateError.getCause() instanceof IllegalArgumentException);
+    var slotError =
+        assertThrows(
+            java.lang.reflect.InvocationTargetException.class,
+            () ->
+                invokePrivate(
+                    "parseSlot", "slot=Lunchtime", "slot", HeatCalculatorService.Slot.Afternoon));
+    assertTrue(slotError.getCause() instanceof IllegalArgumentException);
   }
 
   @Test

@@ -1,5 +1,6 @@
 package com.uhims.api;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.uhims.config.DatabaseConnection;
 import java.io.IOException;
@@ -12,10 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 
-/**
- * Embedded localhost-only JSON + static asset server for the JavaFX desktop app. Bound strictly to
- * 127.0.0.1 on an ephemeral port and shut down cleanly with the JVM.
- */
+/** Embedded localhost-only JSON + static asset server, bound to 127.0.0.1 on an ephemeral port. */
 public class LocalApiServer {
   private final AppState appState;
   private final ApiController controller;
@@ -28,6 +26,10 @@ public class LocalApiServer {
   }
 
   public void start() throws IOException {
+    start(true);
+  }
+
+  public void start(boolean checkDatabase) throws IOException {
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     int port = server.getAddress().getPort();
 
@@ -45,10 +47,12 @@ public class LocalApiServer {
     server.setExecutor(requestExecutor);
     server.start();
     appState.server(this, port);
-    try (var connection = DatabaseConnection.open()) {
-      appState.databaseAvailable(true);
-    } catch (SQLException ignored) {
-      appState.databaseAvailable(false);
+    if (checkDatabase) {
+      try (var connection = DatabaseConnection.open()) {
+        appState.databaseAvailable(true);
+      } catch (SQLException ignored) {
+        appState.databaseAvailable(false);
+      }
     }
     System.out.println("[UHIMS] Local API listening on http://127.0.0.1:" + port);
   }
@@ -60,22 +64,48 @@ public class LocalApiServer {
 
   /* ---------------------------------------------------------------- static assets */
 
-  private void serveMapAsset(com.sun.net.httpserver.HttpExchange exchange) throws IOException {
-    serveClasspathResource(exchange, exchange.getRequestURI().getPath());
-  }
-
-  private void serveFrontend(com.sun.net.httpserver.HttpExchange exchange) throws IOException {
-    String path = exchange.getRequestURI().getPath();
-    if ("/".equals(path) || path.isEmpty()) path = "/ui/glass/index.html";
-    else if (!path.startsWith("/ui/glass/")) path = "/ui/glass" + path;
+  private void serveMapAsset(HttpExchange exchange) throws IOException {
+    String path = exchange.getRequestURI().normalize().getPath();
+    if (!isSafeResource(path, "/map/")) {
+      send404(exchange);
+      return;
+    }
     serveClasspathResource(exchange, path);
   }
 
-  private void serveClasspathResource(com.sun.net.httpserver.HttpExchange exchange, String resource)
-      throws IOException {
+  private void serveFrontend(HttpExchange exchange) throws IOException {
+    String path = exchange.getRequestURI().normalize().getPath();
+    if (path == null || path.contains("..") || path.contains("\\")) {
+      send404(exchange);
+      return;
+    }
+    if ("/".equals(path) || path.isEmpty()) path = "/ui/glass/index.html";
+    else if (!path.startsWith("/ui/glass/")) path = "/ui/glass" + path;
+    if (!isSafeResource(path, "/ui/glass/")) {
+      send404(exchange);
+      return;
+    }
+    serveClasspathResource(exchange, path);
+  }
+
+  private boolean isSafeResource(String path, String prefix) {
+    return path != null && path.startsWith(prefix) && !path.contains("..") && !path.contains("\\");
+  }
+
+  private void send404(HttpExchange exchange) throws IOException {
+    byte[] bytes = "Not found".getBytes(StandardCharsets.UTF_8);
+    securityHeaders(exchange, "text/plain; charset=utf-8");
+    exchange.sendResponseHeaders(404, bytes.length);
+    try (OutputStream out = exchange.getResponseBody()) {
+      out.write(bytes);
+    }
+  }
+
+  private void serveClasspathResource(HttpExchange exchange, String resource) throws IOException {
     String etag = appState.assetCache().etag(resource).orElse(null);
     String incomingEtag = exchange.getRequestHeaders().getFirst("If-None-Match");
     if (etag != null && etag.equals(incomingEtag)) {
+      securityHeaders(exchange, null);
       exchange.getResponseHeaders().set("ETag", etag);
       exchange.sendResponseHeaders(304, -1);
       exchange.getResponseBody().close();
@@ -85,17 +115,11 @@ public class LocalApiServer {
         LocalApiServer.class.getResourceAsStream(
             resource.startsWith("/") ? resource : "/" + resource)) {
       if (in == null) {
-        String body = "Not found: " + resource;
-        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
-        exchange.sendResponseHeaders(404, bytes.length);
-        try (OutputStream out = exchange.getResponseBody()) {
-          out.write(bytes);
-        }
+        send404(exchange);
         return;
       }
       byte[] bytes = in.readAllBytes();
-      exchange.getResponseHeaders().set("Content-Type", contentType(resource));
+      securityHeaders(exchange, contentType(resource));
       exchange
           .getResponseHeaders()
           .set(
@@ -107,6 +131,15 @@ public class LocalApiServer {
         out.write(bytes);
       }
     }
+  }
+
+  private void securityHeaders(HttpExchange exchange, String contentType) {
+    if (contentType != null) exchange.getResponseHeaders().set("Content-Type", contentType);
+    exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+    exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+    exchange
+        .getResponseHeaders()
+        .set("Content-Security-Policy", ApiController.contentSecurityPolicy());
   }
 
   private String contentType(String resource) {
@@ -121,9 +154,5 @@ public class LocalApiServer {
     if (resource.endsWith(".ttf") || resource.endsWith(".otf")) return "font/ttf";
     if (resource.endsWith(".woff2")) return "font/woff2";
     return "application/octet-stream";
-  }
-
-  private static String readFully(InputStream in) throws IOException {
-    return new String(in.readAllBytes(), StandardCharsets.UTF_8);
   }
 }

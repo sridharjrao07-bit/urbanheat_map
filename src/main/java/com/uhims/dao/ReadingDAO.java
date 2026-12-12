@@ -9,7 +9,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -175,7 +174,8 @@ public class ReadingDAO implements ReadingWriter {
   private int countInserted(int[] counts) {
     int inserted = 0;
     for (int count : counts) {
-      if (count == 1 || count == Statement.SUCCESS_NO_INFO) inserted++;
+      // SUCCESS_NO_INFO is not proof of insertion (driver-dependent with batched rewrites).
+      if (count == 1) inserted++;
     }
     return inserted;
   }
@@ -191,7 +191,7 @@ public class ReadingDAO implements ReadingWriter {
                   FROM public.locations reference
                   WHERE reference.is_reference AND reference.archived_at IS NULL
                     AND reference.location_id <> site.location_id
-                  ORDER BY ST_Distance(site.geom, reference.geom)
+                  ORDER BY site.geom <-> reference.geom
                   LIMIT 1
                 ) nearest
                 WHERE site.archived_at IS NULL

@@ -39,6 +39,21 @@ public final class DatabaseConnection {
     }
   }
 
+  /** Removes a connection from Hikari instead of pooling it after request-state cleanup fails. */
+  public static void evict(Connection connection) {
+    synchronized (LOCK) {
+      if (dataSource != null && !dataSource.isClosed()) {
+        dataSource.evictConnection(connection);
+        return;
+      }
+    }
+    try {
+      connection.abort(Runnable::run);
+    } catch (SQLException ignored) {
+      // The caller still reports the cleanup failure; the connection is not reused here.
+    }
+  }
+
   /** Opens a one-off owner connection for the explicit administrator-provisioning command. */
   public static Connection openOwner() throws SQLException {
     Map<String, String> dotEnv = loadDotEnv(Path.of(".env"));

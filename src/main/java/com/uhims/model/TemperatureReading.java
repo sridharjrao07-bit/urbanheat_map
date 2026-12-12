@@ -29,8 +29,7 @@ public record TemperatureReading(
   }
 
   public TemperatureReading {
-    if (!Double.isFinite(temperatureC) || temperatureC < -10 || temperatureC > 60)
-      throw new IllegalArgumentException("Temperature must be between -10 and 60 °C");
+    TemperatureConstraints.validate(temperatureC);
     Objects.requireNonNull(recordedAt, "Recorded time is required");
     Objects.requireNonNull(source, "Reading source is required");
   }

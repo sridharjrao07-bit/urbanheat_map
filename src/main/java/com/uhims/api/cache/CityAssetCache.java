@@ -5,23 +5,17 @@ import com.google.gson.JsonSyntaxException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
-/**
- * In-memory cache for static city-scale assets (ward GeoJSON, config, small JS/CSS/fonts).
- *
- * <p>Assets are read from the classpath once and served with {@code Cache-Control} and {@code ETag}
- * headers so the map loads instantaneously on repeat requests without re-reading the classpath or
- * recomputing digests.
- */
+/** Thread-safe, bounded-by-application-assets in-memory cache for static city-scale assets. */
 public class CityAssetCache {
-  private static final int MAX_ENTRIES = 256;
+  private static final Logger LOG = Logger.getLogger(CityAssetCache.class.getName());
   private final Gson gson = new Gson();
   private final Map<String, CachedAsset> assets = new ConcurrentHashMap<>();
-  private final LinkedHashMap<String, CachedAsset> order = new LinkedHashMap<>(16, 0.75f, true);
 
   public Optional<byte[]> get(String resource) {
     CachedAsset asset = assets.get(resource);
@@ -33,23 +27,20 @@ public class CityAssetCache {
     return asset == null ? Optional.empty() : Optional.of(asset.etag);
   }
 
-  /** Loads and caches a classpath resource (e.g. /map/city-scale-config.js). */
+  /** Loads and caches a classpath resource. Missing resources are logged, not silently ignored. */
   public void load(String resource) {
     try (InputStream in =
         CityAssetCache.class.getResourceAsStream(
             resource.startsWith("/") ? resource : "/" + resource)) {
-      if (in == null) return;
+      if (in == null) {
+        LOG.warning("Static asset is missing from the classpath: " + resource);
+        return;
+      }
       byte[] bytes = in.readAllBytes();
       String etag = Integer.toHexString(java.util.Arrays.hashCode(bytes));
-      CachedAsset asset = new CachedAsset(bytes, etag);
-      if (assets.size() >= MAX_ENTRIES && !assets.containsKey(resource)) {
-        String eldest = order.keySet().iterator().next();
-        assets.remove(eldest);
-        order.remove(eldest);
-      }
-      assets.put(resource, asset);
-      order.put(resource, asset);
-    } catch (IOException ignored) {
+      assets.put(resource, new CachedAsset(bytes, etag));
+    } catch (IOException exception) {
+      LOG.log(Level.WARNING, "Could not load static asset " + resource, exception);
     }
   }
 

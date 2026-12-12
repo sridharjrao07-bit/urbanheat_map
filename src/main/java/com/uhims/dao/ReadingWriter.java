@@ -1,5 +1,6 @@
 package com.uhims.dao;
 
+import com.uhims.model.TemperatureConstraints;
 import com.uhims.model.TemperatureReading;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -10,6 +11,7 @@ public interface ReadingWriter {
   int add(TemperatureReading reading) throws SQLException;
 
   static void validateForWrite(TemperatureReading reading) {
+    TemperatureConstraints.validate(reading.temperatureC());
     if (reading.recordedAt().isAfter(Instant.now()))
       throw new IllegalArgumentException("Recorded time cannot be in the future");
   }

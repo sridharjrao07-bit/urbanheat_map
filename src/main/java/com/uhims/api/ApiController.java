@@ -2,6 +2,7 @@ package com.uhims.api;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
 import com.sun.net.httpserver.HttpExchange;
@@ -10,6 +11,7 @@ import com.uhims.dao.ConnectionProvider;
 import com.uhims.dao.LocationDAO;
 import com.uhims.dao.ReadingDAO;
 import com.uhims.dao.ReportDAO;
+import com.uhims.dao.UserDAO;
 import com.uhims.model.HeatAnalysisResult;
 import com.uhims.model.Location;
 import com.uhims.model.TemperatureReading;
@@ -17,6 +19,7 @@ import com.uhims.model.User;
 import com.uhims.service.AuthService;
 import com.uhims.service.CsvImportService;
 import com.uhims.service.HeatCalculatorService;
+import com.uhims.service.RecommendationEngine;
 import com.uhims.service.ReportSnapshotService;
 import com.uhims.service.SimulatorService;
 import com.uhims.service.TrendChartService;
@@ -27,36 +30,67 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-/**
- * Handles every JSON endpoint of the embedded localhost API. All DB work is off the FX thread.
- *
- * <p>Uses structured Gson DTOs and a flat error envelope: {@code {"error": "...", "code": "...",
- * "details": "..."}}.
- */
+/** Handles every JSON endpoint of the embedded localhost API. All DB work is off the FX thread. */
 public class ApiController {
+  private static final Logger LOG = Logger.getLogger(ApiController.class.getName());
   private static final ZoneId ZONE = HeatCalculatorService.ZONE;
+  private static final int MAX_BODY_BYTES = 1_000_000;
+  private static final long HEALTH_CACHE_MILLIS = 5_000;
+
+  private enum Role {
+    PUBLIC,
+    AUTHENTICATED,
+    ADMIN
+  }
+
+  @FunctionalInterface
+  private interface RouteHandler {
+    void handle(RouteContext context) throws Exception;
+  }
+
+  private record Route(String method, Pattern path, Role minimumRole, RouteHandler handler) {}
+
+  private record RouteContext(
+      HttpExchange exchange, String query, SessionService.Session session, Matcher match) {}
+
   private final AppState appState;
   private final Gson gson;
   private final Integer wardCount;
-  private final AuthService auth = new AuthService(new com.uhims.dao.UserDAO());
-  private final ReadingDAO readings = new ReadingDAO();
-  private final LocationDAO locations = new LocationDAO();
+  private final AuthService auth;
+  private final SimulatorService simulator = new SimulatorService();
+  private final TrendChartService trends = new TrendChartService();
+  private final RecommendationEngine recommendations = new RecommendationEngine();
+  private final List<Route> routes;
+  private volatile HealthDto healthCache;
+  private volatile Instant healthCacheTime = Instant.EPOCH;
 
   public ApiController(AppState appState) {
+    this(appState, new AuthService(new UserDAO(ConnectionProvider.forRole("analyst"))));
+  }
+
+  ApiController(AppState appState, AuthService auth) {
     this.appState = appState;
     this.gson = appState == null ? new Gson() : appState.gson();
+    this.auth = auth;
     this.wardCount =
         appState == null
             ? null
@@ -65,6 +99,42 @@ public class ApiController {
                 .get("/map/city-scale-config.js")
                 .map(b -> wardCountFromConfig(new String(b, StandardCharsets.UTF_8)))
                 .orElse(null);
+    this.routes = buildRoutes();
+  }
+
+  private List<Route> buildRoutes() {
+    return List.of(
+        new Route("GET", Pattern.compile("/api/health"), Role.PUBLIC, this::handleHealth),
+        new Route("GET", Pattern.compile("/api/session"), Role.PUBLIC, this::handleSession),
+        new Route("GET", Pattern.compile("/api/auth/me"), Role.PUBLIC, this::handleSession),
+        new Route("POST", Pattern.compile("/api/auth/login"), Role.PUBLIC, this::handleLogin),
+        new Route("POST", Pattern.compile("/api/auth/logout"), Role.PUBLIC, this::handleLogout),
+        new Route(
+            "GET", Pattern.compile("/api/city/summary"), Role.PUBLIC, this::handleCitySummary),
+        new Route(
+            "GET", Pattern.compile("/api/landsat/metrics"), Role.PUBLIC, this::handleCitySummary),
+        new Route(
+            "GET", Pattern.compile("/api/bootstrap"), Role.AUTHENTICATED, this::handleBootstrap),
+        new Route(
+            "GET",
+            Pattern.compile("/api/sites/(\\d+)/trend"),
+            Role.AUTHENTICATED,
+            this::handleTrend),
+        new Route("POST", Pattern.compile("/api/readings"), Role.ADMIN, this::handleAddReading),
+        new Route("POST", Pattern.compile("/api/import-csv"), Role.ADMIN, this::handleImportCsv),
+        new Route(
+            "POST",
+            Pattern.compile("/api/sites/(\\d+)/archive"),
+            Role.ADMIN,
+            this::handleArchiveSite),
+        new Route("GET", Pattern.compile("/api/reports"), Role.AUTHENTICATED, this::handleReports),
+        new Route("POST", Pattern.compile("/api/reports"), Role.ADMIN, this::handleCreateReport),
+        new Route(
+            "GET",
+            Pattern.compile("/api/reports/(\\d+)/pdf"),
+            Role.AUTHENTICATED,
+            this::handleReportPdf),
+        new Route("POST", Pattern.compile("/api/what-if"), Role.AUTHENTICATED, this::handleWhatIf));
   }
 
   void handle(HttpExchange exchange) throws IOException {
@@ -72,101 +142,48 @@ public class ApiController {
     URI uri = exchange.getRequestURI();
     String path = uri.getPath();
     String query = uri.getQuery();
-
     try {
-      /* ---------- no-auth endpoints ---------- */
-      if ("GET".equals(method) && "/api/health".equals(path)) {
-        handleHealth(exchange);
+      String expectedHost = "127.0.0.1:" + appState.serverPort();
+      boolean hostOk = expectedHost.equals(exchange.getRequestHeaders().getFirst("Host"));
+      boolean mutating = !"GET".equals(method) && !"HEAD".equals(method);
+      boolean headerOk =
+          !mutating || "1".equals(exchange.getRequestHeaders().getFirst(AppState.ROLE_HEADER));
+      if (!hostOk || !headerOk) {
+        respondError(exchange, 403, "forbidden", "Bad request origin.");
         return;
       }
-      if ("GET".equals(method) && "/api/session".equals(path)) {
-        handleSession(exchange);
+      for (Route route : routes) {
+        if (!route.method().equals(method)) continue;
+        Matcher match = route.path().matcher(path);
+        if (!match.matches()) continue;
+        SessionService.Session session = null;
+        if (route.minimumRole() != Role.PUBLIC) session = requireSession(exchange);
+        if (route.minimumRole() == Role.ADMIN) requireAdmin(session);
+        route.handler().handle(new RouteContext(exchange, query, session, match));
         return;
       }
-      if ("POST".equals(method) && "/api/auth/login".equals(path)) {
-        handleLogin(exchange);
-        return;
-      }
-      if ("POST".equals(method) && "/api/auth/logout".equals(path)) {
-        handleLogout(exchange);
-        return;
-      }
-      if ("GET".equals(method) && "/api/city/summary".equals(path)) {
-        handleCitySummary(exchange);
-        return;
-      }
-      if ("GET".equals(method) && "/api/landsat/metrics".equals(path)) {
-        handleCitySummary(exchange);
-        return;
-      }
-      if ("GET".equals(method) && "/api/auth/me".equals(path)) {
-        handleSession(exchange);
-        return;
-      }
-
-      /* ---------- authenticated endpoints ---------- */
-      SessionService.Session session = requireSession(exchange);
-
-      if ("GET".equals(method) && "/api/bootstrap".equals(path)) {
-        handleBootstrap(exchange, query, session);
-        return;
-      }
-      if ("GET".equals(method) && path.matches("/api/sites/\\d+/trend")) {
-        long siteId =
-            Long.parseLong(path.substring("/api/sites/".length(), path.indexOf("/trend")));
-        handleTrend(exchange, query, siteId, session);
-        return;
-      }
-      if ("POST".equals(method) && "/api/readings".equals(path)) {
-        requireAdmin(session);
-        handleAddReading(exchange, session);
-        return;
-      }
-      if ("POST".equals(method) && "/api/import-csv".equals(path)) {
-        requireAdmin(session);
-        handleImportCsv(exchange, session);
-        return;
-      }
-      if ("POST".equals(method) && path.matches("/api/sites/\\d+/archive")) {
-        requireAdmin(session);
-        long siteId =
-            Long.parseLong(path.substring("/api/sites/".length(), path.indexOf("/archive")));
-        handleArchiveSite(exchange, siteId, session);
-        return;
-      }
-      if ("GET".equals(method) && "/api/reports".equals(path)) {
-        handleReports(exchange, session);
-        return;
-      }
-      if ("POST".equals(method) && "/api/reports".equals(path)) {
-        requireAdmin(session);
-        handleCreateReport(exchange, query, session);
-        return;
-      }
-      if ("GET".equals(method) && path.matches("/api/reports/\\d+/pdf")) {
-        long reportId =
-            Long.parseLong(path.substring("/api/reports/".length(), path.indexOf("/pdf")));
-        handleReportPdf(exchange, reportId, session);
-        return;
-      }
-      if ("POST".equals(method) && "/api/what-if".equals(path)) {
-        handleWhatIf(exchange, session);
-        return;
-      }
-
       respondError(exchange, 404, "not_found", "Unknown API endpoint: " + method + " " + path);
     } catch (SessionException e) {
       respondError(exchange, e.status, e.code, e.message);
+    } catch (JsonParseException | DateTimeException e) {
+      respondError(exchange, 422, "invalid_request", "Malformed request body.");
     } catch (SQLException e) {
-      respondError(exchange, 503, "database_unavailable", e.getMessage());
+      LOG.log(Level.WARNING, "Database request failed", e);
+      respondError(exchange, 503, "database_unavailable", "Database unavailable.");
     } catch (IllegalArgumentException e) {
       respondError(exchange, 422, "invalid_request", e.getMessage());
+    } catch (RuntimeException e) {
+      LOG.log(Level.SEVERE, "Unhandled API error", e);
+      respondError(exchange, 500, "internal_error", "Unexpected error.");
+    } catch (Exception e) {
+      LOG.log(Level.SEVERE, "Unhandled checked API error", e);
+      respondError(exchange, 500, "internal_error", "Unexpected error.");
     }
   }
 
   /* ---------------------------------------------------------------- session */
 
-  private SessionService.Session requireSession(HttpExchange exchange) throws IOException {
+  private SessionService.Session requireSession(HttpExchange exchange) {
     String sessionId = cookieSessionId(exchange);
     if (sessionId == null) throw new SessionException(401, "unauthenticated", "No session cookie.");
     SessionService.Session session = appState.sessions().get(sessionId);
@@ -187,93 +204,135 @@ public class ApiController {
   }
 
   private Map<String, Object> sessionMap(SessionService.Session session) {
-    if (session == null) return Map.of("authenticated", false);
+    if (session == null) return Map.of("authenticated", false, "readOnly", true);
     User user = session.user();
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("authenticated", true);
-    m.put("sessionId", session.sessionId());
-    m.put("user", Map.of("username", user.username(), "role", user.role()));
-    m.put("role", user.role());
-    m.put("readOnly", !"admin".equals(user.role()));
-    return m;
+    Map<String, Object> map = new LinkedHashMap<>();
+    map.put("authenticated", true);
+    map.put("user", Map.of("username", user.username(), "role", user.role()));
+    map.put("role", user.role());
+    map.put("readOnly", !"admin".equals(user.role()));
+    return map;
   }
 
   private void requireAdmin(SessionService.Session session) {
-    if (!"admin".equals(session.user().role())) {
+    if (session == null || !"admin".equals(session.user().role())) {
       throw new SessionException(403, "forbidden", "Admin role required; analysts are read-only.");
     }
   }
 
+  private ReadingDAO readingsForRole(SessionService.Session session) {
+    return new ReadingDAO(ConnectionProvider.forRole(session.user().role()));
+  }
+
+  private LocationDAO locationsForRole(SessionService.Session session) {
+    return new LocationDAO(ConnectionProvider.forRole(session.user().role()));
+  }
+
+  private ReportDAO reportsForRole(SessionService.Session session) {
+    return new ReportDAO(ConnectionProvider.forRole(session.user().role()));
+  }
+
   /* ---------------------------------------------------------------- auth */
 
-  private void handleLogin(HttpExchange exchange) throws IOException {
-    Map<String, Object> raw = readRawBody(exchange);
+  private void handleLogin(RouteContext context) throws IOException {
+    Map<String, Object> raw = readRawBody(context.exchange());
     String username = asString(raw, "username");
     String password = asString(raw, "password");
     if (username == null || username.isBlank() || password == null || password.isBlank()) {
-      respondError(exchange, 422, "invalid_request", "Username and password are required.");
+      respondError(
+          context.exchange(), 422, "invalid_request", "Username and password are required.");
       return;
     }
     try {
       Optional<User> user = auth.authenticate(username.strip(), password);
       if (user.isEmpty()) {
-        respondError(exchange, 401, "invalid_credentials", "Username or password is incorrect.");
+        respondError(
+            context.exchange(), 401, "invalid_credentials", "Username or password is incorrect.");
         return;
       }
       String sessionId = appState.sessions().create(user.get());
-      exchange.getResponseHeaders().add("Set-Cookie", sessionCookie(sessionId));
+      context.exchange().getResponseHeaders().add("Set-Cookie", sessionCookie(sessionId));
       respondJson(
-          exchange,
+          context.exchange(),
           200,
           Map.of("ok", true, "session", sessionMap(appState.sessions().get(sessionId))));
     } catch (SQLException e) {
-      respondError(exchange, 503, "database_unavailable", e.getMessage());
+      LOG.log(Level.WARNING, "Login database failure", e);
+      respondError(context.exchange(), 503, "database_unavailable", "Database unavailable.");
     }
   }
 
-  private void handleLogout(HttpExchange exchange) throws IOException {
-    String sessionId = cookieSessionId(exchange);
-    appState.sessions().invalidate(sessionId);
-    respondJson(exchange, 200, Map.of("ok", true));
+  private void handleLogout(RouteContext context) throws IOException {
+    appState.sessions().invalidate(cookieSessionId(context.exchange()));
+    respondJson(context.exchange(), 200, Map.of("ok", true));
   }
 
-  private void handleHealth(HttpExchange exchange) throws IOException {
-    boolean databaseAvailable = com.uhims.config.DatabaseConnection.healthCheck();
-    appState.databaseAvailable(databaseAvailable);
-    String flyway = null;
-    try (Connection c = ConnectionProvider.forRole("admin").open()) {
-      try (var stmt =
-              c.prepareStatement(
-                  "SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1");
-          var rs = stmt.executeQuery()) {
-        if (rs.next()) flyway = rs.getString(1);
-      }
-    } catch (SQLException ignored) {
-    }
-    HealthDto health =
-        new HealthDto(
-            true,
-            "uhims-localhost",
-            appState.databaseAvailable(),
-            appState.serverPort(),
-            wardCount,
-            flyway,
-            Instant.now().toString(),
-            null);
-    respondJson(exchange, 200, health);
-  }
-
-  private void handleSession(HttpExchange exchange) throws IOException {
-    String sessionId = cookieSessionId(exchange);
-    SessionService.Session s = sessionId == null ? null : appState.sessions().get(sessionId);
+  private void handleSession(RouteContext context) throws IOException {
+    String sessionId = cookieSessionId(context.exchange());
+    SessionService.Session session = sessionId == null ? null : appState.sessions().get(sessionId);
     SessionDto dto =
         new SessionDto(
-            s != null,
-            s == null ? null : s.sessionId(),
-            s == null ? null : s.user().username(),
-            s == null ? null : s.user().role(),
-            s == null || !"admin".equals(s.user().role()));
-    respondJson(exchange, 200, dto);
+            session != null,
+            session == null ? null : session.user().username(),
+            session == null ? null : session.user().role(),
+            session == null || !"admin".equals(session.user().role()));
+    respondJson(context.exchange(), 200, dto);
+  }
+
+  static String sessionCookie(String sessionId) {
+    return AppState.SESSION_COOKIE
+        + "="
+        + sessionId
+        + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800";
+  }
+
+  /* ---------------------------------------------------------------- health */
+
+  private void handleHealth(RouteContext context) throws IOException {
+    if (healthCache == null
+        || Instant.now().isAfter(healthCacheTime.plusMillis(HEALTH_CACHE_MILLIS))) {
+      boolean available = com.uhims.config.DatabaseConnection.healthCheck();
+      appState.databaseAvailable(available);
+      String flyway = null;
+      try (Connection connection = ConnectionProvider.forRole("analyst").open();
+          var statement =
+              connection.prepareStatement(
+                  "SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1");
+          var result = statement.executeQuery()) {
+        if (result.next()) flyway = result.getString(1);
+      } catch (SQLException ignored) {
+        // The health payload remains useful when migration metadata is unavailable.
+      }
+      healthCache =
+          new HealthDto(
+              true,
+              "uhims-localhost",
+              available,
+              appState.serverPort(),
+              wardCount,
+              flyway,
+              Instant.now().toString(),
+              null);
+      healthCacheTime = Instant.now();
+    }
+    String role = null;
+    String sessionId = cookieSessionId(context.exchange());
+    if (sessionId != null) {
+      SessionService.Session session = appState.sessions().get(sessionId);
+      if (session != null) role = session.user().role();
+    }
+    respondJson(
+        context.exchange(),
+        200,
+        new HealthDto(
+            healthCache.ok(),
+            healthCache.server(),
+            healthCache.database(),
+            healthCache.port(),
+            healthCache.wardCount(),
+            healthCache.flywayVersion(),
+            healthCache.time(),
+            role));
   }
 
   private Integer wardCountFromConfig(String config) {
@@ -288,34 +347,31 @@ public class ApiController {
         if (wards.has("features")) return wards.getAsJsonArray("features").size();
       }
       return null;
-    } catch (Exception e) {
+    } catch (RuntimeException e) {
       return null;
     }
   }
 
   /* ---------------------------------------------------------------- bootstrap */
 
-  private void handleBootstrap(HttpExchange exchange, String query, SessionService.Session session)
-      throws IOException, SQLException {
-    LocalDate date = parseDate(query, "date", LocalDate.now(ZONE));
+  private void handleBootstrap(RouteContext context) throws IOException, SQLException {
+    SessionService.Session session = context.session();
+    LocalDate date = parseDate(context.query(), "date", LocalDate.now(ZONE));
     HeatCalculatorService.Slot slot =
-        parseSlot(query, "slot", HeatCalculatorService.Slot.Afternoon);
-
+        parseSlot(context.query(), "slot", HeatCalculatorService.Slot.Afternoon);
+    ReadingDAO readings = readingsForRole(session);
     List<HeatCalculatorService.Site> sites = readings.allSites(date);
     Instant now = Instant.now();
     HeatCalculatorService.Analysis analysis = HeatCalculatorService.analyze(sites, date, slot, now);
     List<HeatCalculatorService.GridOverlap> overlaps =
         HeatCalculatorService.gridOverlaps(sites, date, slot, now);
-
     Map<Long, LocationDAO.ReferenceDistance> nearest = readings.nearestReferences();
     var weights = HeatCalculatorService.priorityWeights();
 
     List<SiteDto> siteDtos = new ArrayList<>();
     for (HeatAnalysisResult result : analysis.sites()) {
-      Location location = result.location();
-      siteDtos.add(siteDto(location, result, analysis, nearest, slot, sites));
+      siteDtos.add(siteDto(result.location(), result, analysis, nearest, slot, sites));
     }
-
     List<WeatherContextDto> weatherContext = new ArrayList<>();
     var weather = appState.weather();
     for (HeatCalculatorService.Site site : sites) {
@@ -330,8 +386,9 @@ public class ApiController {
                 "Open-Meteo API"));
       }
     }
-
-    BootstrapDto dto =
+    respondJson(
+        context.exchange(),
+        200,
         new BootstrapDto(
             Instant.now().toString(),
             null,
@@ -344,48 +401,39 @@ public class ApiController {
             weightsDto(weights),
             siteDtos,
             overlapDtos(overlaps, sites),
-            weatherContext);
-
-    respondJson(exchange, 200, dto);
+            weatherContext));
   }
 
   private SessionDto sessionDto(SessionService.Session session) {
     return new SessionDto(
         session != null,
-        session == null ? null : session.sessionId(),
         session == null ? null : session.user().username(),
         session == null ? null : session.user().role(),
         session == null || !"admin".equals(session.user().role()));
   }
 
-  private BaselineDto baselineDto(HeatCalculatorService.Analysis a) {
-    return new BaselineDto(a.baseline(), a.baselineResult().displayText());
+  private BaselineDto baselineDto(HeatCalculatorService.Analysis analysis) {
+    return new BaselineDto(analysis.baseline(), analysis.baselineResult().displayText());
   }
 
   private KpiDto kpiDto(
-      HeatCalculatorService.Analysis a, List<HeatCalculatorService.GridOverlap> overlaps) {
+      HeatCalculatorService.Analysis analysis, List<HeatCalculatorService.GridOverlap> overlaps) {
     return new KpiDto(
-        a.coverage(),
-        siteMeasuredCount(a),
-        peakUhi(a),
-        a.hottest() == null ? null : a.hottest().location().name(),
+        analysis.coverage(),
+        (int)
+            analysis.sites().stream()
+                .filter(r -> !r.location().reference() && r.uhi() != null)
+                .count(),
+        analysis.sites().stream()
+            .filter(r -> !r.location().reference() && r.uhi() != null)
+            .map(HeatAnalysisResult::uhi)
+            .max(Double::compareTo)
+            .orElse(null),
+        analysis.hottest() == null ? null : analysis.hottest().location().name(),
         overlaps.size(),
-        a.eligibleSites(),
-        a.coverage(),
-        a.coverage() + "/" + a.eligibleSites());
-  }
-
-  private int siteMeasuredCount(HeatCalculatorService.Analysis a) {
-    return (int)
-        a.sites().stream().filter(r -> !r.location().reference() && r.uhi() != null).count();
-  }
-
-  private Double peakUhi(HeatCalculatorService.Analysis a) {
-    return a.sites().stream()
-        .filter(r -> !r.location().reference() && r.uhi() != null)
-        .map(HeatAnalysisResult::uhi)
-        .max(Double::compareTo)
-        .orElse(null);
+        analysis.eligibleSites(),
+        analysis.coverage(),
+        analysis.coverage() + "/" + analysis.eligibleSites());
   }
 
   private WeightsDto weightsDto(HeatCalculatorService.PriorityWeights weights) {
@@ -397,15 +445,15 @@ public class ApiController {
       List<HeatCalculatorService.GridOverlap> overlaps, List<HeatCalculatorService.Site> sites) {
     return overlaps.stream()
         .map(
-            o ->
+            overlap ->
                 new GridOverlapDto(
-                    o.gridCell(),
-                    o.locationIds().stream()
+                    overlap.gridCell(),
+                    overlap.locationIds().stream()
                         .map(id -> siteName(id, sites))
                         .collect(Collectors.toList()),
-                    o.gridCell()
+                    overlap.gridCell()
                         + ": "
-                        + o.locationIds().stream()
+                        + overlap.locationIds().stream()
                             .map(id -> siteName(id, sites))
                             .collect(Collectors.joining(", "))
                         + " share Open-Meteo grid cell; modeled readings are not independent site-level observations."))
@@ -414,8 +462,8 @@ public class ApiController {
 
   private String siteName(long id, List<HeatCalculatorService.Site> sites) {
     return sites.stream()
-        .filter(s -> s.location().id() == id)
-        .map(s -> s.location().name() + " (" + s.location().code() + ")")
+        .filter(site -> site.location().id() == id)
+        .map(site -> site.location().name() + " (" + site.location().code() + ")")
         .findFirst()
         .orElse("Unknown site");
   }
@@ -430,9 +478,8 @@ public class ApiController {
     LocationDAO.ReferenceDistance ref = nearest.get(location.id());
     SiteReferenceDto refDto =
         ref == null ? null : new SiteReferenceDto(ref.name(), ref.distanceKm());
-    var engine = new com.uhims.service.RecommendationEngine();
     List<RecommendationDto> recs = new ArrayList<>();
-    for (var rec : engine.forSite(location, ref == null ? null : ref.name())) {
+    for (var rec : recommendations.forSite(location, ref == null ? null : ref.name())) {
       recs.add(new RecommendationDto(rec.text(), rec.trigger()));
     }
     return new SiteDto(
@@ -470,22 +517,19 @@ public class ApiController {
 
   /* ---------------------------------------------------------------- trend */
 
-  private void handleTrend(
-      HttpExchange exchange, String query, long siteId, SessionService.Session session)
-      throws IOException, SQLException {
-    LocalDate date = parseDate(query, "date", LocalDate.now(ZONE));
-    List<HeatCalculatorService.Site> sites = readings.allSites(date);
-    TrendChartService.TrendData trend = new TrendChartService().analyze(sites, siteId, date);
-
-    Optional<HeatCalculatorService.Site> selected =
-        sites.stream().filter(site -> site.location().id() == siteId).findFirst();
+  private void handleTrend(RouteContext context) throws IOException, SQLException {
+    long siteId = Long.parseLong(context.match().group(1));
+    LocalDate date = parseDate(context.query(), "date", LocalDate.now(ZONE));
+    List<HeatCalculatorService.Site> sites = readingsForRole(context.session()).allSites(date);
+    TrendChartService.TrendData trend = trends.analyze(sites, siteId, date);
     Optional<HeatCalculatorService.Site> reference =
         sites.stream().filter(site -> site.location().reference()).findFirst();
-
-    TrendDto dto =
+    respondJson(
+        context.exchange(),
+        200,
         new TrendDto(
             siteId,
-            reference.map(s -> s.location().name()).orElse(null),
+            reference.map(site -> site.location().name()).orElse(null),
             List.of(0, 6, 12, 18),
             slotValuesList(
                 trend.selectedDirect().morning(),
@@ -505,12 +549,11 @@ public class ApiController {
                 trend.referenceModel().night()),
             trendSlot(trend.selectedDirect().morning(), trend.selectedModel().morning()),
             trendSlot(trend.selectedDirect().afternoon(), trend.selectedModel().afternoon()),
-            trendSlot(trend.selectedDirect().night(), trend.selectedModel().night()));
-    respondJson(exchange, 200, dto);
+            trendSlot(trend.selectedDirect().night(), trend.selectedModel().night())));
   }
 
-  private List<Double> slotValuesList(Double m, Double a, Double n) {
-    return java.util.Arrays.asList(m, a, n);
+  private List<Double> slotValuesList(Double morning, Double afternoon, Double night) {
+    return java.util.Arrays.asList(morning, afternoon, night);
   }
 
   private TrendSlotDto trendSlot(Double measured, Double modeled) {
@@ -519,149 +562,154 @@ public class ApiController {
 
   /* ---------------------------------------------------------------- mutations */
 
-  private void handleAddReading(HttpExchange exchange, SessionService.Session session)
-      throws IOException, SQLException {
-    ReadingRequest body = readBody(exchange, ReadingRequest.class);
-    if (body.recordedAt() == null) {
-      respondError(exchange, 422, "invalid_request", "recordedAt is required.");
+  private void handleAddReading(RouteContext context) throws IOException, SQLException {
+    ReadingRequest body = readBody(context.exchange(), ReadingRequest.class);
+    if (body == null || body.recordedAt() == null) {
+      respondError(context.exchange(), 422, "invalid_request", "recordedAt is required.");
       return;
     }
     Instant instant = Instant.parse(body.recordedAt());
     TemperatureReading reading =
         new TemperatureReading(
             body.locationId(), body.temperatureC(), instant, body.source(), body.modelGridCell());
-    try (Connection ignored = ConnectionProvider.forRole("admin").open()) {
-      int inserted = new ReadingDAO(ConnectionProvider.forRole("admin")).add(reading);
-      respondJson(exchange, 200, new ReadingResponse(inserted, inserted == 0));
-    }
+    int inserted = readingsForRole(context.session()).add(reading);
+    respondJson(context.exchange(), 200, new ReadingResponse(inserted, inserted == 0));
   }
 
-  private void handleImportCsv(HttpExchange exchange, SessionService.Session session)
-      throws IOException, SQLException {
-    Map<String, Object> raw = readRawBody(exchange);
+  private void handleImportCsv(RouteContext context) throws IOException, SQLException {
+    Map<String, Object> raw = readRawBody(context.exchange());
     String csv = asString(raw, "csv");
     if (csv == null || csv.isBlank()) {
-      respondError(exchange, 422, "invalid_request", "CSV payload is required.");
+      respondError(context.exchange(), 422, "invalid_request", "CSV payload is required.");
       return;
     }
-    List<Location> locationList = locations.all();
+    SessionService.Session session = context.session();
+    List<Location> locationList = locationsForRole(session).all();
     Path tempFile = Files.createTempFile("uhims-import-", ".csv");
     try {
       Files.writeString(tempFile, csv);
-      try (Connection ignored = ConnectionProvider.forRole("admin").open()) {
-        CsvImportService.ImportResult result =
-            new CsvImportService()
-                .importFile(
-                    tempFile, locationList, new ReadingDAO(ConnectionProvider.forRole("admin")));
-        respondJson(
-            exchange,
-            200,
-            Map.of(
-                "imported",
-                result.imported(),
-                "duplicates",
-                result.duplicates(),
-                "errors",
-                result.errors().stream()
-                    .map(entry -> Map.of("row", entry.row(), "reason", entry.reason()))
-                    .collect(Collectors.toList())));
-      }
+      CsvImportService.ImportResult result =
+          new CsvImportService().importFile(tempFile, locationList, readingsForRole(session));
+      respondJson(
+          context.exchange(),
+          200,
+          Map.of(
+              "imported", result.imported(),
+              "duplicates", result.duplicates(),
+              "errors",
+                  result.errors().stream()
+                      .map(entry -> Map.of("row", entry.row(), "reason", entry.reason()))
+                      .collect(Collectors.toList())));
     } finally {
       Files.deleteIfExists(tempFile);
     }
   }
 
-  private void handleArchiveSite(HttpExchange exchange, long siteId, SessionService.Session session)
-      throws IOException, SQLException {
-    try (Connection ignored = ConnectionProvider.forRole("admin").open()) {
-      locations.archive(siteId);
-      respondJson(exchange, 200, Map.of("archived", siteId));
-    }
+  private void handleArchiveSite(RouteContext context) throws IOException, SQLException {
+    long siteId = Long.parseLong(context.match().group(1));
+    locationsForRole(context.session()).archive(siteId);
+    respondJson(context.exchange(), 200, Map.of("archived", siteId));
   }
 
   /* ---------------------------------------------------------------- reports */
 
-  private void handleReports(HttpExchange exchange, SessionService.Session session)
-      throws IOException, SQLException {
-    List<ReportDAO.ReportRecord> history = appState.reports().history();
+  private void handleReports(RouteContext context) throws IOException, SQLException {
+    List<ReportDAO.ReportRecord> history = reportsForRole(context.session()).history();
     List<ReportRecordDto> list = new ArrayList<>();
-    for (ReportDAO.ReportRecord r : history) {
+    for (ReportDAO.ReportRecord record : history) {
       list.add(
           new ReportRecordDto(
-              r.id(),
-              r.generatedAt().toString(),
-              r.selectedDate().toString(),
-              r.slot(),
-              r.hottestName(),
-              r.coverage(),
-              r.pdfPath(),
-              r.pdfSha256(),
-              r.pdfPath() != null && Files.isRegularFile(Path.of(r.pdfPath()))));
+              record.id(),
+              record.generatedAt().toString(),
+              record.selectedDate().toString(),
+              record.slot(),
+              record.hottestName(),
+              record.coverage(),
+              record.pdfSha256(),
+              record.pdfPath() != null && Files.isRegularFile(Path.of(record.pdfPath()))));
     }
-    respondJson(exchange, 200, new ReportHistoryDto(list));
+    respondJson(context.exchange(), 200, new ReportHistoryDto(list));
   }
 
-  private void handleCreateReport(
-      HttpExchange exchange, String query, SessionService.Session session)
-      throws IOException, SQLException {
-    ReportSnapshotRequest body = readBody(exchange, ReportSnapshotRequest.class);
+  private void handleCreateReport(RouteContext context) throws IOException, SQLException {
+    ReportSnapshotRequest body = readBody(context.exchange(), ReportSnapshotRequest.class);
+    if (body == null) {
+      respondError(
+          context.exchange(), 422, "invalid_request", "A report request body is required.");
+      return;
+    }
     LocalDate date = body.date() == null ? LocalDate.now(ZONE) : LocalDate.parse(body.date());
     HeatCalculatorService.Slot slot =
         body.slot() == null
             ? HeatCalculatorService.Slot.Afternoon
             : HeatCalculatorService.Slot.valueOf(body.slot());
-    List<HeatCalculatorService.Site> sites = readings.allSites(date);
+    List<HeatCalculatorService.Site> sites = readingsForRole(context.session()).allSites(date);
     HeatCalculatorService.Analysis analysis =
         HeatCalculatorService.analyze(sites, date, slot, Instant.now());
-    ReportSnapshotService.Snapshot snap = appState.snapshots().create(date, slot, analysis);
+    ReportSnapshotService.Snapshot snap =
+        appState.snapshotsFor(context.session().user().role()).create(date, slot, analysis);
     respondJson(
-        exchange,
+        context.exchange(),
         201,
-        new ReportSnapshotResponse(
-            snap.id(),
-            snap.path().toString(),
-            snap.sha256(),
-            "/api/reports/" + snap.id() + "/pdf"));
+        new ReportSnapshotResponse(snap.id(), snap.sha256(), "/api/reports/" + snap.id() + "/pdf"));
   }
 
-  private void handleReportPdf(HttpExchange exchange, long reportId, SessionService.Session session)
-      throws IOException, SQLException {
-    Optional<ReportDAO.ReportRecord> record = appState.reports().find(reportId);
+  private void handleReportPdf(RouteContext context) throws IOException, SQLException {
+    long reportId = Long.parseLong(context.match().group(1));
+    Optional<ReportDAO.ReportRecord> record = reportsForRole(context.session()).find(reportId);
     if (record.isEmpty() || record.get().pdfPath() == null) {
-      respondError(exchange, 404, "not_found", "Report has no PDF snapshot.");
+      respondError(context.exchange(), 404, "not_found", "Report has no PDF snapshot.");
       return;
     }
-    Path path = Path.of(record.get().pdfPath());
+    Path path = Path.of(record.get().pdfPath()).toAbsolutePath().normalize();
+    Path base = appState.reportsDirectory().toAbsolutePath().normalize();
+    if (!path.startsWith(base)) {
+      respondError(
+          context.exchange(), 409, "integrity_mismatch", "Snapshot integrity check failed.");
+      return;
+    }
     if (!Files.isRegularFile(path)) {
-      respondError(exchange, 410, "gone", "PDF snapshot file is no longer available.");
+      respondError(context.exchange(), 410, "gone", "PDF snapshot file is no longer available.");
       return;
     }
     byte[] bytes = Files.readAllBytes(path);
-    exchange.getResponseHeaders().set("Content-Type", "application/pdf");
-    exchange
+    String digest = sha256(bytes);
+    if (record.get().pdfSha256() == null || !record.get().pdfSha256().equals(digest)) {
+      respondError(
+          context.exchange(), 409, "integrity_mismatch", "Snapshot integrity check failed.");
+      return;
+    }
+    context.exchange().getResponseHeaders().set("Content-Type", "application/pdf");
+    context
+        .exchange()
         .getResponseHeaders()
         .set("Content-Disposition", "attachment; filename=\"uhims-" + reportId + ".pdf\"");
-    exchange.sendResponseHeaders(200, bytes.length);
-    try (OutputStream os = exchange.getResponseBody()) {
-      os.write(bytes);
+    context.exchange().sendResponseHeaders(200, bytes.length);
+    try (OutputStream out = context.exchange().getResponseBody()) {
+      out.write(bytes);
+    }
+  }
+
+  private String sha256(byte[] bytes) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 is unavailable", e);
     }
   }
 
   /* ---------------------------------------------------------------- what-if */
 
-  private void handleWhatIf(HttpExchange exchange, SessionService.Session session)
-      throws IOException, SQLException {
-    WhatIfRequest body = readBody(exchange, WhatIfRequest.class);
-    if (body.locationId() <= 0) {
-      respondError(exchange, 422, "invalid_request", "locationId is required.");
+  private void handleWhatIf(RouteContext context) throws IOException, SQLException {
+    WhatIfRequest body = readBody(context.exchange(), WhatIfRequest.class);
+    if (body == null || body.locationId() <= 0) {
+      respondError(context.exchange(), 422, "invalid_request", "locationId is required.");
       return;
     }
     Location location =
-        locations
+        locationsForRole(context.session())
             .findById(body.locationId())
             .orElseThrow(() -> new IllegalArgumentException("Unknown location id"));
-
-    SimulatorService simulator = new SimulatorService();
     var result =
         simulator.simulate(
             location,
@@ -670,9 +718,8 @@ public class ApiController {
             body.pavementAdoption() == null ? 0 : body.pavementAdoption(),
             body.builtMitigation() == null ? 0 : body.builtMitigation(),
             body.traffic() == null ? location.traffic() : body.traffic());
-
     respondJson(
-        exchange,
+        context.exchange(),
         200,
         new WhatIfResponse(
             body.locationId(),
@@ -707,8 +754,8 @@ public class ApiController {
             "Do not compute satellite LST vs air-temperature RMSE; n=1 expected field validation."));
   }
 
-  private void handleCitySummary(HttpExchange exchange) throws IOException {
-    respondJson(exchange, 200, citySummary());
+  private void handleCitySummary(RouteContext context) throws IOException {
+    respondJson(context.exchange(), 200, citySummary());
   }
 
   /* ---------------------------------------------------------------- helpers */
@@ -717,10 +764,20 @@ public class ApiController {
     String json = gson.toJson(body);
     byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
     exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+    exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+    exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+    exchange.getResponseHeaders().set("Content-Security-Policy", contentSecurityPolicy());
     exchange.sendResponseHeaders(status, bytes.length);
-    try (OutputStream os = exchange.getResponseBody()) {
-      os.write(bytes);
+    try (OutputStream out = exchange.getResponseBody()) {
+      out.write(bytes);
     }
+  }
+
+  static String contentSecurityPolicy() {
+    return "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com; "
+        + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; "
+        + "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; "
+        + "connect-src 'self' https://api.open-meteo.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
   }
 
   private void respondError(HttpExchange exchange, int status, String code, String message)
@@ -728,14 +785,13 @@ public class ApiController {
     respondJson(exchange, status, new ErrorDto(message, code, null));
   }
 
-  @SuppressWarnings("unchecked")
   private <T> T readBody(HttpExchange exchange, Class<T> type) throws IOException {
-    String text = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-    if (text == null || text.isBlank()) {
+    String text = readBodyText(exchange);
+    if (text.isBlank()) {
       try {
         return type.getDeclaredConstructor().newInstance();
       } catch (Exception e) {
-        return null;
+        throw new SessionException(422, "invalid_request", "A JSON request body is required.");
       }
     }
     Type token = TypeToken.get(type).getType();
@@ -744,59 +800,58 @@ public class ApiController {
 
   @SuppressWarnings("unchecked")
   private Map<String, Object> readRawBody(HttpExchange exchange) throws IOException {
-    String text = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-    if (text == null || text.isBlank()) return Map.of();
+    String text = readBodyText(exchange);
+    if (text.isBlank()) return Map.of();
     return gson.fromJson(text, Map.class);
+  }
+
+  private String readBodyText(HttpExchange exchange) throws IOException {
+    byte[] data = exchange.getRequestBody().readNBytes(MAX_BODY_BYTES + 1);
+    if (data.length > MAX_BODY_BYTES) {
+      throw new SessionException(413, "payload_too_large", "Request body is too large.");
+    }
+    return new String(data, StandardCharsets.UTF_8);
   }
 
   @SuppressWarnings("unchecked")
   private String asString(Map<String, Object> body, String key) {
-    Object v = body.get(key);
-    return v == null ? null : String.valueOf(v);
+    Object value = body.get(key);
+    return value == null ? null : String.valueOf(value);
   }
 
-  private LocalDate parseDate(String query, String key, LocalDate def) {
-    if (query == null) return def;
+  private LocalDate parseDate(String query, String key, LocalDate defaultValue) {
+    if (query == null) return defaultValue;
     for (String param : query.split("&")) {
-      String[] kv = param.split("=", 2);
-      if (kv.length == 2 && key.equals(kv[0])) {
+      String[] pair = param.split("=", 2);
+      if (pair.length == 2 && key.equals(pair[0])) {
         try {
-          return LocalDate.parse(kv[1]);
-        } catch (Exception e) {
-          return def;
+          return LocalDate.parse(pair[1]);
+        } catch (DateTimeException e) {
+          throw new IllegalArgumentException("Invalid " + key + "; expected YYYY-MM-DD.");
         }
       }
     }
-    return def;
+    return defaultValue;
   }
 
   private HeatCalculatorService.Slot parseSlot(
-      String query, String key, HeatCalculatorService.Slot def) {
-    if (query == null) return def;
+      String query, String key, HeatCalculatorService.Slot defaultValue) {
+    if (query == null) return defaultValue;
     for (String param : query.split("&")) {
-      String[] kv = param.split("=", 2);
-      if (kv.length == 2 && key.equals(kv[0])) {
-        try {
-          String value = java.net.URLDecoder.decode(kv[1], StandardCharsets.UTF_8);
-          return switch (value) {
-            case "06:00", "Morning" -> HeatCalculatorService.Slot.Morning;
-            case "14:00", "Afternoon" -> HeatCalculatorService.Slot.Afternoon;
-            case "21:00", "Night" -> HeatCalculatorService.Slot.Night;
-            default -> HeatCalculatorService.Slot.valueOf(value);
-          };
-        } catch (Exception e) {
-          return def;
-        }
+      String[] pair = param.split("=", 2);
+      if (pair.length == 2 && key.equals(pair[0])) {
+        String value = java.net.URLDecoder.decode(pair[1], StandardCharsets.UTF_8);
+        return switch (value) {
+          case "06:00", "Morning" -> HeatCalculatorService.Slot.Morning;
+          case "14:00", "Afternoon" -> HeatCalculatorService.Slot.Afternoon;
+          case "21:00", "Night" -> HeatCalculatorService.Slot.Night;
+          default ->
+              throw new IllegalArgumentException(
+                  "Invalid slot; expected Morning, Afternoon, Night, 06:00, 14:00, or 21:00.");
+        };
       }
     }
-    return def;
-  }
-
-  private String sessionCookie(String sessionId) {
-    return AppState.SESSION_COOKIE
-        + "="
-        + sessionId
-        + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800";
+    return defaultValue;
   }
 
   private static final class SessionException extends RuntimeException {

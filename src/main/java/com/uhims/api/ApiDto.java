@@ -17,8 +17,7 @@ record HealthDto(
     String authenticatedRole) {}
 
 /** Session payload returned by GET /api/session and GET /api/auth/me. */
-record SessionDto(
-    boolean authenticated, String sessionId, String username, String role, boolean readOnly) {}
+record SessionDto(boolean authenticated, String username, String role, boolean readOnly) {}
 
 /** A single monitoring site with its current analysis values. */
 record SiteDto(
@@ -115,7 +114,7 @@ record ReadingResponse(int inserted, boolean duplicate) {}
 record ReportSnapshotRequest(String date, String slot) {}
 
 /** Response for report snapshot creation. */
-record ReportSnapshotResponse(long id, String path, String sha256, String downloadUrl) {}
+record ReportSnapshotResponse(long id, String sha256, String downloadUrl) {}
 
 /** A report-history row. */
 record ReportRecordDto(
@@ -125,7 +124,6 @@ record ReportRecordDto(
     String slot,
     String hottestName,
     String coverage,
-    String pdfPath,
     String pdfSha256,
     boolean available) {}
 

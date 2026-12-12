@@ -384,6 +384,40 @@ class DatabaseIntegrationTest {
     }
   }
 
+  @Test
+  void analystRuntimeRoleCannotInsertReadingsAtDatabaseLevel() throws Exception {
+    assumeLocalDatabase();
+    try (var connection = DatabaseConnection.open()) {
+      try (var statement = connection.createStatement()) {
+        statement.execute("SET ROLE uhims_app");
+        statement.execute("SELECT set_config('uhims.api_role', 'analyst', false)");
+      }
+      long locationId;
+      try (var statement = connection.createStatement();
+          var result =
+              statement.executeQuery(
+                  "SELECT location_id FROM public.locations WHERE is_reference ORDER BY location_id LIMIT 1")) {
+        assertTrue(result.next(), "A seeded reference location is required");
+        locationId = result.getLong(1);
+      }
+      try (var statement =
+          connection.prepareStatement(
+              "INSERT INTO public.temperature_readings(location_id,temperature_c,recorded_at,time_slot,source) "
+                  + "VALUES (?, 25, now(), 'Afternoon', 'Manual')")) {
+        statement.setLong(1, locationId);
+        assertThrows(
+            SQLException.class,
+            statement::executeUpdate,
+            "Analyst RLS context must reject the insert at PostgreSQL, not only in Java");
+      } finally {
+        try (var statement = connection.createStatement()) {
+          statement.execute("RESET uhims.api_role");
+          statement.execute("RESET ROLE");
+        }
+      }
+    }
+  }
+
   private void assumeLocalDatabase() {
     assumeTrue(
         Boolean.getBoolean("uhims.database.integration"),

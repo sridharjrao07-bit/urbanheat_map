@@ -24,7 +24,7 @@ Requirements: Java 17+, Maven 3.9+, and Docker Compose.
    # Edit .env and set unique owner and runtime-app passwords.
    ```
 
-2. Start PostGIS and apply Flyway migrations (V1–V13) plus illustrative seed
+2. Start PostGIS and apply Flyway migrations (V1–V15) plus illustrative seed
    rows:
 
    ```powershell
@@ -69,7 +69,7 @@ verification details.
 - **Evidence-first heat screening:** site UHI is calculated only from eligible measured readings paired with a time-matched green reference. Modeled Open-Meteo values and illustrative seed/synthetic rows remain visible as context, but are not silently treated as field evidence.
 - **Spatial independence warnings:** shared weather-model grid cells are surfaced so multiple coordinates are not mistaken for independent observations.
 - **Decision support, not a black box:** priority scores expose configurable weights, contribution columns, recommendation triggers, and a what-if simulator. Scenario scores are screening aids—not promised cooling forecasts.
-- **Dark-glass VisionOS UI:** a bundled glassmorphism frontend runs in a JavaFX WebView against the embedded localhost API, with 3D tilt cards, scroll-triggered reveals, animated KPI count-ups, a holographic hotspot workbench, and a slide-over What-If lab. A theme switcher offers Solar Thermal, Aurora, and Obsidian presets.
+- **Dark-glass observatory UI:** a bundled glassmorphism frontend runs in a JavaFX WebView against the embedded localhost API, with 3D tilt cards, scroll-triggered reveals, animated KPI monoliths, a holographic hotspot workbench, and a slide-over What-If lab. Theme presets are Quartz (default), Alpine, and Canopy.
 - **Traceable outputs:** PDF snapshots are written to disk with SHA-256 digests; report history retains the PDF path, digest, active weights, and provenance so past snapshots can be opened and re-exported.
 
 ## Architecture
@@ -91,7 +91,7 @@ The database schema is versioned in [Flyway migrations](src/main/resources/db/mi
 
 ### Local API
 
-`mvn javafx:run` starts an embedded JSON server bound to `127.0.0.1` on an ephemeral port. The JavaFX WebView loads the bundled frontend from that URL. Endpoints cover sessions (`/api/auth/login`, `/api/auth/logout`, `/api/session`), analysis (`/api/bootstrap`, `/api/sites/{id}/trend`), city-scale context (`/api/city/summary`), admin-gated mutations (`/api/readings`, `/api/import-csv`, `/api/sites/{id}/archive`), and traceable PDF snapshots (`/api/reports`, `/api/reports/{id}/pdf`). All database writes are gated by `AuthService.requireAdmin` at the service layer and by `uhims.api_role` row-level policy at the database level.
+`mvn javafx:run` starts an embedded JSON server bound to `127.0.0.1` on an ephemeral port. The JavaFX WebView loads the bundled frontend from that URL. Endpoints cover sessions (`/api/auth/login`, `/api/auth/logout`, `/api/session`, `/api/auth/me`), analysis (`/api/bootstrap`, `/api/sites/{id}/trend`), city-scale context (`/api/city/summary`), admin-gated mutations (`/api/readings`, `/api/import-csv`, `/api/sites/{id}/archive`), and traceable PDF snapshots (`/api/reports`, `/api/reports/{id}/pdf`). All database writes are gated by `AuthService.requireAdmin` at the service layer and by `uhims.api_role` row-level policy at the database level. Request-scoped roles are reset before each connection returns to HikariCP. Mutating requests require the `X-UHIMS-Request: 1` header and the exact loopback `Host`; cookies use `HttpOnly` and `SameSite=Strict`.
 
 ## Results and interpretation
 
