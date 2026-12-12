@@ -1646,6 +1646,7 @@
           state.theme = t;
           if (t === 'obsidian') document.documentElement.removeAttribute('data-theme');
           else document.documentElement.setAttribute('data-theme', t);
+          refreshAccentCache();
           document.querySelectorAll('[data-theme-btn]').forEach(function (b) {
             b.className = b.getAttribute('data-theme-btn') === t
               ? 'px-2.5 py-1 rounded-full font-label text-label-sm bg-surface-container-high text-on-surface'
@@ -2016,10 +2017,51 @@
       var pointerMoveRaf = null;
       var latestPointerEvent = null;
       var activeTiltCard = null;
+      var activeTiltRect = null;
+      var activePanel = null;
+      var activePanelRect = null;
+      var spotlightSprites = null;
+      var spotlightSpriteAccent = null;
 
       function refreshAccentCache() {
         var accent = getComputedStyle(document.documentElement).getPropertyValue('--uh-accent-rgb').trim();
         if (accent) cachedAccentRgb = accent;
+      }
+
+      function makeSpotlightSprite(stops) {
+        var sprite = document.createElement('canvas');
+        sprite.width = 640;
+        sprite.height = 640;
+        var context = sprite.getContext('2d');
+        var gradient = context.createRadialGradient(320, 320, 0, 320, 320, 320);
+        stops.forEach(function (stop) { gradient.addColorStop(stop[0], stop[1]); });
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, 640, 640);
+        return sprite;
+      }
+
+      // Build the three expensive radial gradients once per theme, then composite them
+      // with drawImage. This avoids allocating gradients on every animation frame.
+      function getSpotlightSprites() {
+        if (spotlightSprites && spotlightSpriteAccent === cachedAccentRgb) return spotlightSprites;
+        spotlightSpriteAccent = cachedAccentRgb;
+        spotlightSprites = {
+          outer: makeSpotlightSprite([
+            [0, 'rgba(' + cachedAccentRgb + ', 0.095)'],
+            [0.45, 'rgba(63, 196, 158, 0.048)'],
+            [1, 'rgba(0, 0, 0, 0)']
+          ]),
+          mid: makeSpotlightSprite([
+            [0, 'rgba(' + cachedAccentRgb + ', 0.125)'],
+            [0.6, 'rgba(' + cachedAccentRgb + ', 0.032)'],
+            [1, 'rgba(0, 0, 0, 0)']
+          ]),
+          core: makeSpotlightSprite([
+            [0, 'rgba(255, 255, 255, 0.095)'],
+            [1, 'rgba(255, 255, 255, 0)']
+          ])
+        };
+        return spotlightSprites;
       }
 
       function spawnMistMotes(x, y, vx, vy, count) {
@@ -2064,10 +2106,14 @@
 
       function updatePointerSurfaces(event) {
         var card = event.target && event.target.closest ? event.target.closest('.tilt-card') : null;
-        if (activeTiltCard && activeTiltCard !== card) activeTiltCard.style.transform = '';
-        activeTiltCard = card;
+        if (activeTiltCard !== card) {
+          if (activeTiltCard) activeTiltCard.style.transform = '';
+          activeTiltCard = card;
+          // Layout is read once when entering a card, not on every pointer frame.
+          activeTiltRect = card ? card.getBoundingClientRect() : null;
+        }
         if (card && !state.reduceMotion) {
-          var cardRect = card.getBoundingClientRect();
+          var cardRect = activeTiltRect || (activeTiltRect = card.getBoundingClientRect());
           if (cardRect.width && cardRect.height) {
             var x = Math.max(0, Math.min(1, (event.clientX - cardRect.left) / cardRect.width));
             var y = Math.max(0, Math.min(1, (event.clientY - cardRect.top) / cardRect.height));
@@ -2081,14 +2127,23 @@
 
         var panel = event.target && event.target.closest
           ? event.target.closest('.smoked-glass, .opaque-smoked') : null;
+        if (panel !== activePanel) {
+          activePanel = panel;
+          activePanelRect = panel ? panel.getBoundingClientRect() : null;
+        }
         if (panel && !panel.classList.contains('tilt-card') && !state.reduceMotion) {
-          var panelRect = panel.getBoundingClientRect();
+          var panelRect = activePanelRect || (activePanelRect = panel.getBoundingClientRect());
           if (panelRect.width && panelRect.height) {
             panel.style.setProperty('--mouse-x', (((event.clientX - panelRect.left) / panelRect.width) * 100).toFixed(1) + '%');
             panel.style.setProperty('--mouse-y', (((event.clientY - panelRect.top) / panelRect.height) * 100).toFixed(1) + '%');
           }
         }
       }
+
+      window.addEventListener('scroll', function () {
+        activeTiltRect = null;
+        activePanelRect = null;
+      }, { passive: true });
 
       function queuePointerMove(event) {
         latestPointerEvent = event;
@@ -2186,25 +2241,36 @@
 
             ctx.save();
             ctx.globalCompositeOperation = 'screen';
-            var outer = ctx.createRadialGradient(spotCur.x, spotCur.y, 0, spotCur.x, spotCur.y, outerRadius);
-            outer.addColorStop(0, 'rgba(' + cachedAccentRgb + ', ' + (0.095 * opacity).toFixed(4) + ')');
-            outer.addColorStop(0.45, 'rgba(63, 196, 158, ' + (0.048 * opacity).toFixed(4) + ')');
-            outer.addColorStop(1, 'rgba(0, 0, 0, 0)');
-            ctx.fillStyle = outer;
-            ctx.beginPath(); ctx.arc(spotCur.x, spotCur.y, outerRadius, 0, Math.PI * 2); ctx.fill();
+            var sprites = getSpotlightSprites();
 
-            var mid = ctx.createRadialGradient(spotCur.x, spotCur.y, 0, spotCur.x, spotCur.y, midRadius);
-            mid.addColorStop(0, 'rgba(' + cachedAccentRgb + ', ' + ((0.125 + spotCur.bloom * 0.06) * opacity).toFixed(4) + ')');
-            mid.addColorStop(0.6, 'rgba(' + cachedAccentRgb + ', ' + (0.032 * opacity).toFixed(4) + ')');
-            mid.addColorStop(1, 'rgba(0, 0, 0, 0)');
-            ctx.fillStyle = mid;
-            ctx.beginPath(); ctx.arc(spotCur.x, spotCur.y, midRadius, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = opacity;
+            ctx.drawImage(
+              sprites.outer,
+              spotCur.x - outerRadius,
+              spotCur.y - outerRadius,
+              outerRadius * 2,
+              outerRadius * 2
+            );
 
-            var core = ctx.createRadialGradient(spotCur.x, spotCur.y, 0, spotCur.x, spotCur.y, coreRadius);
-            core.addColorStop(0, 'rgba(255, 255, 255, ' + ((0.095 + spotCur.bloom * 0.07) * opacity).toFixed(4) + ')');
-            core.addColorStop(1, 'rgba(255, 255, 255, 0)');
-            ctx.fillStyle = core;
-            ctx.beginPath(); ctx.arc(spotCur.x, spotCur.y, coreRadius, 0, Math.PI * 2); ctx.fill();
+            // Preserve the original bloom-to-alpha ratio without rebuilding a gradient.
+            ctx.globalAlpha = Math.min(1, opacity * (1 + spotCur.bloom * 0.48));
+            ctx.drawImage(
+              sprites.mid,
+              spotCur.x - midRadius,
+              spotCur.y - midRadius,
+              midRadius * 2,
+              midRadius * 2
+            );
+
+            ctx.globalAlpha = Math.min(1, opacity * (1 + spotCur.bloom * 0.7368));
+            ctx.drawImage(
+              sprites.core,
+              spotCur.x - coreRadius,
+              spotCur.y - coreRadius,
+              coreRadius * 2,
+              coreRadius * 2
+            );
+            ctx.globalAlpha = 1;
 
             for (var m = mistMotes.length - 1; m >= 0; m--) {
               var mote = mistMotes[m];
